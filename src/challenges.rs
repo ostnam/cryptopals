@@ -1,4 +1,7 @@
+use core::f64;
+
 use crate::utils::base_64;
+use crate::utils::char_freq;
 use crate::utils::xor;
 
 #[test]
@@ -20,5 +23,33 @@ fn challenge_1_2() {
     assert_eq!(
         &*xord,
         hex::decode("746865206b696420646f6e277420706c6179").unwrap(),
+    );
+}
+
+#[test]
+fn challenge_1_3() {
+    let input = hex::decode("1b37373331363f78151b7f2b783431333d78397828372d363c78373e783a393b3736").unwrap();
+    let mut min_mse = f64::MAX;
+    let mut msg = None;
+
+    for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ".bytes() {
+        let buf = std::iter::repeat(c)
+            .take(input.len())
+            .collect::<Vec<_>>();
+        let decoded = xor::xor_bytes(&input, &buf).unwrap();
+        let decoded_str = std::str::from_utf8(&decoded).unwrap();
+        let char_freq = char_freq::get_letter_freq(decoded_str);
+        let err = char_freq::char_freq_mean_err(&char_freq::ENG_CHAR_FREQ_TBL, &char_freq);
+        if err < min_mse {
+            min_mse = err;
+            msg = Some(
+                decoded_str.to_string()
+            );
+        }
+    }
+
+    assert_eq!(
+        &msg.unwrap()[29..],
+        "bacon",
     );
 }
