@@ -34,13 +34,22 @@ pub const ENG_CHAR_FREQ_TBL: LazyCell<BTreeMap<char, f64>> = LazyCell::new(||
     }
 );
 
-pub fn char_freq_mean_err(tbl: &BTreeMap<char, f64>, freqs: &BTreeMap<char, f64>) -> f64 {
+pub fn freq_mean_err<T: Ord>(
+    ref_tbl: &BTreeMap<T, f64>,
+    obs_tbl: &BTreeMap<T, f64>,
+) -> f64 {
     let mut err = 0.0;
-    for (c, expected_freq) in tbl {
-        let actual_freq = freqs.get(c).copied().unwrap_or(0.0);
-        err += (expected_freq - actual_freq).abs();
+    let mut num_cmp = 0;
+    let all_keys = ref_tbl.keys().chain(obs_tbl.keys()).collect::<Vec<&T>>();
+    for key in all_keys {
+        let expected_freq = ref_tbl.get(key).copied().unwrap_or(0.0);
+        let actual_freq = obs_tbl.get(key).copied().unwrap_or(0.0);
+        if expected_freq != 0.0 && actual_freq != 0.0 {
+            num_cmp += 1;
+            err += (expected_freq - actual_freq).abs();
+        }
     }
-    err / tbl.len() as f64
+    err / num_cmp as f64
 }
 
 pub fn get_letter_freq(src: &str) -> BTreeMap<char, f64> {

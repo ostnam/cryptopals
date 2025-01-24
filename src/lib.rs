@@ -1,2 +1,3 @@
-mod challenges;
-mod utils;
+#![feature(iter_map_windows)]
+
+pub mod utils;

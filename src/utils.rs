@@ -1,3 +1,4 @@
 pub mod base_64;
-pub mod char_freq;
+pub mod freq_2mer;
+pub mod freq_char;
 pub mod xor;

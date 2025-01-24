@@ -1,8 +1,11 @@
-use core::f64;
+use rayon::prelude::*;
 
-use crate::utils::base_64;
-use crate::utils::char_freq;
-use crate::utils::xor;
+use lib::utils::base_64;
+use lib::utils::freq_2mer;
+use lib::utils::freq_char;
+use lib::utils::xor;
+
+fn main() {}
 
 #[test]
 fn challenge_1_1() {
@@ -38,8 +41,8 @@ fn challenge_1_3() {
             .collect::<Vec<_>>();
         let decoded = xor::xor_bytes(&input, &buf).unwrap();
         let decoded_str = std::str::from_utf8(&decoded).unwrap();
-        let char_freq = char_freq::get_letter_freq(decoded_str);
-        let err = char_freq::char_freq_mean_err(&char_freq::ENG_CHAR_FREQ_TBL, &char_freq);
+        let char_freq = freq_char::get_letter_freq(decoded_str);
+        let err = freq_char::freq_mean_err(&freq_char::ENG_CHAR_FREQ_TBL, &char_freq);
         if err < min_mse {
             min_mse = err;
             msg = Some(
@@ -51,5 +54,44 @@ fn challenge_1_3() {
     assert_eq!(
         &msg.unwrap()[29..],
         "bacon",
+    );
+}
+
+#[test]
+fn challenge_1_4() {
+    let inputs = include_str!("../data/data_1-4.txt")
+        .lines()
+        .par_bridge()
+        .map(|x| hex::decode(x.trim()).unwrap());
+
+    let (msg, _score) = inputs
+        .map(|input| {
+            let mut min_mse = f64::MAX;
+            let mut msg = None;
+            for c in u8::MIN..=u8::MAX {
+                let decoded = xor::xor_bytes(
+                    &input,
+                    &vec![c; input.len()],
+                ).unwrap();
+                let Ok(decoded_str) = std::str::from_utf8(&decoded).map(|s| s.trim()) else {
+                    continue;
+                };
+                let char_freq = freq_2mer::get_2mer_freq(decoded_str);
+                let err = freq_char::freq_mean_err(
+                    &freq_2mer::ENG_2MER_FREQ_TBL,
+                    &char_freq,
+                );
+                if err < min_mse {
+                    min_mse = err;
+                    msg = Some(decoded_str.to_string());
+                }
+            }
+            (msg, min_mse)
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+
+    assert_eq!(
+        &msg.unwrap()[22..],
+        "jumping",
     );
 }

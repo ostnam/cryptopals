@@ -3,6 +3,21 @@ name = "cryptopals"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+name = "lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "gen_2mer_table"
+path = "src/gen_2mer_table.rs"
+
+[[bin]]
+name = "challenges"
+path = "src/challenges.rs"
+
 [dependencies]
 hex = "0.4.3"
 maplit = "1.0.2"
+rayon = "1.10.0"
+serde = "1.0.217"
+serde_json = "1.0.137"
