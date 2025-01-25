@@ -39,27 +39,24 @@ pub fn freq_mean_err<T: Ord>(
     obs_tbl: &BTreeMap<T, f64>,
 ) -> f64 {
     let mut err = 0.0;
-    let mut num_cmp = 0;
-    let all_keys = ref_tbl.keys().chain(obs_tbl.keys()).collect::<Vec<&T>>();
-    for key in all_keys {
+    let all_keys = ref_tbl.keys().chain(obs_tbl.keys()).collect::<Vec<_>>();
+    for key in &all_keys {
         let expected_freq = ref_tbl.get(key).copied().unwrap_or(0.0);
         let actual_freq = obs_tbl.get(key).copied().unwrap_or(0.0);
-        if expected_freq != 0.0 && actual_freq != 0.0 {
-            num_cmp += 1;
-            err += (expected_freq - actual_freq).abs();
-        }
+        err += (expected_freq - actual_freq).abs();
     }
-    err / num_cmp as f64
+    err
 }
 
 pub fn get_letter_freq(src: &str) -> BTreeMap<char, f64> {
     let mut counts: BTreeMap<char, usize> = BTreeMap::new();
     let mut n_char = 0_usize;
     for c in src.chars() {
-        if c.is_alphabetic() {
-            for subchar in c.to_uppercase() {
-                *counts.entry(subchar).or_default() += 1;
-            }
+        if c.is_whitespace() {
+            continue;
+        }
+        for subchar in c.to_uppercase() {
+            *counts.entry(subchar).or_default() += 1;
             n_char += 1;
         }
     }

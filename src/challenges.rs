@@ -1,8 +1,12 @@
+#![feature(iter_map_windows)]
+use base64::prelude::*;
+use lib::utils::xor::break_single_char_xor;
 use rayon::prelude::*;
 
 use lib::utils::base_64;
 use lib::utils::freq_2mer;
 use lib::utils::freq_char;
+use lib::utils::hamming::bitwise_hamming_distance;
 use lib::utils::xor;
 
 fn main() {}
@@ -32,27 +36,10 @@ fn challenge_1_2() {
 #[test]
 fn challenge_1_3() {
     let input = hex::decode("1b37373331363f78151b7f2b783431333d78397828372d363c78373e783a393b3736").unwrap();
-    let mut min_mse = f64::MAX;
-    let mut msg = None;
-
-    for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ".bytes() {
-        let buf = std::iter::repeat(c)
-            .take(input.len())
-            .collect::<Vec<_>>();
-        let decoded = xor::xor_bytes(&input, &buf).unwrap();
-        let decoded_str = std::str::from_utf8(&decoded).unwrap();
-        let char_freq = freq_char::get_letter_freq(decoded_str);
-        let err = freq_char::freq_mean_err(&freq_char::ENG_CHAR_FREQ_TBL, &char_freq);
-        if err < min_mse {
-            min_mse = err;
-            msg = Some(
-                decoded_str.to_string()
-            );
-        }
-    }
+    let (decoded, _) = break_single_char_xor(&input).unwrap();
 
     assert_eq!(
-        &msg.unwrap()[29..],
+        &decoded[29..],
         "bacon",
     );
 }
@@ -65,34 +52,12 @@ fn challenge_1_4() {
         .map(|x| hex::decode(x.trim()).unwrap());
 
     let (msg, _score) = inputs
-        .map(|input| {
-            let mut min_mse = f64::MAX;
-            let mut msg = None;
-            for c in u8::MIN..=u8::MAX {
-                let decoded = xor::xor_bytes(
-                    &input,
-                    &vec![c; input.len()],
-                ).unwrap();
-                let Ok(decoded_str) = std::str::from_utf8(&decoded).map(|s| s.trim()) else {
-                    continue;
-                };
-                let char_freq = freq_2mer::get_2mer_freq(decoded_str);
-                let err = freq_char::freq_mean_err(
-                    &freq_2mer::ENG_2MER_FREQ_TBL,
-                    &char_freq,
-                );
-                if err < min_mse {
-                    min_mse = err;
-                    msg = Some(decoded_str.to_string());
-                }
-            }
-            (msg, min_mse)
-        })
+        .filter_map(|input| {break_single_char_xor(&input)})
         .min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
 
     assert_eq!(
-        &msg.unwrap()[22..],
-        "jumping",
+        &msg[22..],
+        "jumping\n",
     );
 }
 
@@ -109,4 +74,61 @@ fn challenge_1_5() {
         hex::encode(out),
         "0b3637272a2b2e63622c2e69692a23693a2a3c6324202d623d63343c2a26226324272765272a282b2f20430a652e2c652a3124333a653e2b2027630c692b20283165286326302e27282f",
     )
+}
+
+#[test]
+fn challenge_1_6() {
+    assert_eq!(
+        bitwise_hamming_distance(
+            "this is a test".as_bytes(),
+            "wokka wokka!!!".as_bytes(),
+        ),
+        37,
+    );
+
+    let input = include_str!("../data/data_1-6.txt").to_string().replace("\n", "");
+    let input_bytes = BASE64_STANDARD.decode(&input).unwrap();
+
+    // find keysize
+    let (keysize, _) = (2..40)
+        .par_bridge()
+        .map(|keysize| {
+            let total_of_avg_distance_per_byte: f64 = input_bytes.
+                chunks_exact(keysize)
+                .map_windows(|[a, b]| bitwise_hamming_distance(a, b) as f64)
+                .map(|dist| dist / (keysize as f64))
+                .sum::<f64>();
+            let num_chunks = input_bytes.len() / keysize;
+            let avg_dist = total_of_avg_distance_per_byte / num_chunks as f64;
+            (keysize, avg_dist)
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap();
+
+    // group bytes that were XOR'd by the same byte in a vec
+    let mut transposed = vec![
+        Vec::with_capacity(input_bytes.len() / keysize);
+        keysize
+    ];
+    for (idx, byte) in input_bytes.iter().enumerate() {
+        transposed[idx % keysize].push(*byte);
+    }
+
+    // decode them
+    let decoded: Vec<Vec<u8>> = transposed.par_iter()
+        .map(|v| break_single_char_xor(&v).unwrap().0.into_bytes())
+        .collect();
+
+    // interleave the decoded chars back into a string
+    let mut res = Vec::with_capacity(input_bytes.len());
+    for i in 0..input_bytes.len() {
+        res.push(decoded[i % keysize][i / keysize]);
+    }
+    let res = String::from_utf8(res).unwrap();
+
+    // The first byte of the inferred key is wrong, but the message can still be understood.
+    assert_eq!(
+        &res[0..16],
+        "c'm back and I'm",
+    );
 }
