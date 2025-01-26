@@ -128,7 +128,26 @@ fn challenge_1_6() {
 
     // The first byte of the inferred key is wrong, but the message can still be understood.
     assert_eq!(
-        &res[0..16],
+        &res[..16],
         "c'm back and I'm",
+    );
+}
+
+#[test]
+fn challenge_1_7() {
+    let encrypted = BASE64_STANDARD.decode(
+        include_str!("../data/data_1-7.txt").to_string().replace("\n", "")
+    ).unwrap();
+    let key  = "YELLOW SUBMARINE".as_bytes();
+    let cipher = openssl::cipher::Cipher::aes_128_ecb();
+    let mut ctx = openssl::cipher_ctx::CipherCtx::new().unwrap();
+    ctx.decrypt_init(Some(&cipher), Some(key), None).unwrap();
+    let mut output = Vec::with_capacity(encrypted.len());
+    ctx.cipher_update_vec(&encrypted, &mut output).unwrap();
+    let as_str = String::from_utf8(output).unwrap();
+
+    assert_eq!(
+        &as_str[..16],
+        "I'm back and I'm",
     );
 }
