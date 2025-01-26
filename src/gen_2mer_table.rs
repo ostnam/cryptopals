@@ -1,6 +1,5 @@
 //! Run this from the project root with 'cargo run --bin gen_2mer_table'
 #![feature(iter_map_windows)]
-use serde_json;
 use std::collections::BTreeMap;
 
 use lib::utils::freq_2mer;

@@ -14,7 +14,7 @@ pub const ENG_2MER_FREQ_TBL: LazyCell<BTreeMap<(char, char), f64>> = LazyCell::n
         .collect()
 });
 
-pub fn iters_2mers<'a>(src: &'a str) -> impl Iterator<Item = (char, char)> + 'a {
+pub fn iters_2mers(src: &str) -> impl Iterator<Item = (char, char)> + '_ {
     src.split_whitespace().flat_map(|word| {
         word.chars()
             .map_windows(|[a, b]| (a.to_ascii_uppercase(), b.to_ascii_uppercase()))
@@ -25,7 +25,7 @@ pub fn get_2mer_freq(src: &str) -> BTreeMap<(char, char), f64> {
     let mut table: BTreeMap<(char, char), usize> = BTreeMap::new();
     let mut num_pairs = 0;
 
-    for pair in iters_2mers(&src) {
+    for pair in iters_2mers(src) {
         *table.entry(pair).or_default() += 1;
         num_pairs += 1;
     }

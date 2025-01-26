@@ -2,7 +2,7 @@ use rayon::prelude::*;
 
 use crate::utils::xor;
 
-use super::{freq_2mer, freq_char};
+use super::freq_char;
 
 pub fn xor_bytes(a: &[u8], b: &[u8]) -> Option<Box<[u8]>> {
     if a.len() != b.len() {
@@ -30,5 +30,5 @@ pub fn break_single_char_xor(src: &[u8]) -> Option<(String, f64)> {
             Some((decoded_str.to_string(), err))
         })
         .filter_map(|x| x)
-        .min_by(|(_, err1), (_, err2)| err1.total_cmp(&err2))
+        .min_by(|(_, err1), (_, err2)| err1.total_cmp(err2))
 }
