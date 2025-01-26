@@ -1,6 +1,5 @@
 #![feature(iter_map_windows)]
 use base64::prelude::*;
-use lib::utils::xor::break_single_char_xor;
 use rayon::prelude::*;
 
 use lib::utils::base_64;
@@ -8,6 +7,7 @@ use lib::utils::freq_2mer;
 use lib::utils::freq_char;
 use lib::utils::hamming::bitwise_hamming_distance;
 use lib::utils::xor;
+use lib::utils::xor::break_single_char_xor;
 
 fn main() {}
 
@@ -17,8 +17,8 @@ fn challenge_1_1() {
         "49276d206b696c6c696e6720796f757220627261696e206c696b65206120706f69736f6e6f7573206d757368726f6f6d"
     ).unwrap();
     assert_eq!(
-       String::from_utf8(base_64::encode(&input)).unwrap(),
-       "SSdtIGtpbGxpbmcgeW91ciBicmFpbiBsaWtlIGEgcG9pc29ub3VzIG11c2hyb29t",
+        String::from_utf8(base_64::encode(&input)).unwrap(),
+        "SSdtIGtpbGxpbmcgeW91ciBicmFpbiBsaWtlIGEgcG9pc29ub3VzIG11c2hyb29t",
     );
 }
 
@@ -35,13 +35,11 @@ fn challenge_1_2() {
 
 #[test]
 fn challenge_1_3() {
-    let input = hex::decode("1b37373331363f78151b7f2b783431333d78397828372d363c78373e783a393b3736").unwrap();
+    let input = hex::decode("1b37373331363f78151b7f2b783431333d78397828372d363c78373e783a393b3736")
+        .unwrap();
     let (decoded, _) = break_single_char_xor(&input).unwrap();
 
-    assert_eq!(
-        &decoded[29..],
-        "bacon",
-    );
+    assert_eq!(&decoded[29..], "bacon",);
 }
 
 #[test]
@@ -52,13 +50,11 @@ fn challenge_1_4() {
         .map(|x| hex::decode(x.trim()).unwrap());
 
     let (msg, _score) = inputs
-        .filter_map(|input| {break_single_char_xor(&input)})
-        .min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        .filter_map(|input| break_single_char_xor(&input))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap();
 
-    assert_eq!(
-        &msg[22..],
-        "jumping\n",
-    );
+    assert_eq!(&msg[22..], "jumping\n",);
 }
 
 #[test]
@@ -79,22 +75,21 @@ fn challenge_1_5() {
 #[test]
 fn challenge_1_6() {
     assert_eq!(
-        bitwise_hamming_distance(
-            "this is a test".as_bytes(),
-            "wokka wokka!!!".as_bytes(),
-        ),
+        bitwise_hamming_distance("this is a test".as_bytes(), "wokka wokka!!!".as_bytes(),),
         37,
     );
 
-    let input = include_str!("../data/data_1-6.txt").to_string().replace("\n", "");
+    let input = include_str!("../data/data_1-6.txt")
+        .to_string()
+        .replace("\n", "");
     let input_bytes = BASE64_STANDARD.decode(&input).unwrap();
 
     // find keysize
     let (keysize, _) = (2..40)
         .par_bridge()
         .map(|keysize| {
-            let total_of_avg_distance_per_byte: f64 = input_bytes.
-                chunks_exact(keysize)
+            let total_of_avg_distance_per_byte: f64 = input_bytes
+                .chunks_exact(keysize)
                 .map_windows(|[a, b]| bitwise_hamming_distance(a, b) as f64)
                 .map(|dist| dist / (keysize as f64))
                 .sum::<f64>();
@@ -106,16 +101,14 @@ fn challenge_1_6() {
         .unwrap();
 
     // group bytes that were XOR'd by the same byte in a vec
-    let mut transposed = vec![
-        Vec::with_capacity(input_bytes.len() / keysize);
-        keysize
-    ];
+    let mut transposed = vec![Vec::with_capacity(input_bytes.len() / keysize); keysize];
     for (idx, byte) in input_bytes.iter().enumerate() {
         transposed[idx % keysize].push(*byte);
     }
 
     // decode them
-    let decoded: Vec<Vec<u8>> = transposed.par_iter()
+    let decoded: Vec<Vec<u8>> = transposed
+        .par_iter()
         .map(|v| break_single_char_xor(&v).unwrap().0.into_bytes())
         .collect();
 
@@ -127,18 +120,19 @@ fn challenge_1_6() {
     let res = String::from_utf8(res).unwrap();
 
     // The first byte of the inferred key is wrong, but the message can still be understood.
-    assert_eq!(
-        &res[..16],
-        "c'm back and I'm",
-    );
+    assert_eq!(&res[..16], "c'm back and I'm",);
 }
 
 #[test]
 fn challenge_1_7() {
-    let encrypted = BASE64_STANDARD.decode(
-        include_str!("../data/data_1-7.txt").to_string().replace("\n", "")
-    ).unwrap();
-    let key  = "YELLOW SUBMARINE".as_bytes();
+    let encrypted = BASE64_STANDARD
+        .decode(
+            include_str!("../data/data_1-7.txt")
+                .to_string()
+                .replace("\n", ""),
+        )
+        .unwrap();
+    let key = "YELLOW SUBMARINE".as_bytes();
     let cipher = openssl::cipher::Cipher::aes_128_ecb();
     let mut ctx = openssl::cipher_ctx::CipherCtx::new().unwrap();
     ctx.decrypt_init(Some(&cipher), Some(key), None).unwrap();
@@ -146,8 +140,5 @@ fn challenge_1_7() {
     ctx.cipher_update_vec(&encrypted, &mut output).unwrap();
     let as_str = String::from_utf8(output).unwrap();
 
-    assert_eq!(
-        &as_str[..16],
-        "I'm back and I'm",
-    );
+    assert_eq!(&as_str[..16], "I'm back and I'm",);
 }

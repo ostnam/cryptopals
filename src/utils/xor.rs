@@ -16,7 +16,7 @@ pub fn xor_bytes(a: &[u8], b: &[u8]) -> Option<Box<[u8]>> {
     Some(res.into_boxed_slice())
 }
 
-pub fn break_single_char_xor(src: &[u8]) -> Option<(String, f64)>  {
+pub fn break_single_char_xor(src: &[u8]) -> Option<(String, f64)> {
     (u8::MIN..=u8::MAX)
         .par_bridge()
         .map(|key| {

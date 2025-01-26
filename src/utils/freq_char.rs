@@ -3,41 +3,38 @@ use std::collections::BTreeMap;
 
 use maplit::btreemap;
 
-pub const ENG_CHAR_FREQ_TBL: LazyCell<BTreeMap<char, f64>> = LazyCell::new(||
-    btreemap!{
-        'A' => 0.082,	
-        'B' => 0.015,	
-        'C' => 0.028,	
-        'D' => 0.043,	
-        'E' => 0.127,	
-        'F' => 0.022,	
-        'G' => 0.020,	
-        'H' => 0.061,	
-        'I' => 0.070,	
-        'J' => 0.015,	
-        'K' => 0.077,	
-        'L' => 0.040,	
-        'M' => 0.024,	
-        'N' => 0.067,	
-        'O' => 0.075,	
-        'P' => 0.019,	
-        'Q' => 0.00095,	
-        'R' => 0.060,	
-        'S' => 0.063,	
-        'T' => 0.091,	
-        'U' => 0.028,	
-        'V' => 0.0098,	
-        'W' => 0.0024,	
-        'X' => 0.0015,	
-        'Y' => 0.002,	
-        'Z' => 0.00074,	
+pub const ENG_CHAR_FREQ_TBL: LazyCell<BTreeMap<char, f64>> = LazyCell::new(|| {
+    btreemap! {
+        'A' => 0.082,
+        'B' => 0.015,
+        'C' => 0.028,
+        'D' => 0.043,
+        'E' => 0.127,
+        'F' => 0.022,
+        'G' => 0.020,
+        'H' => 0.061,
+        'I' => 0.070,
+        'J' => 0.015,
+        'K' => 0.077,
+        'L' => 0.040,
+        'M' => 0.024,
+        'N' => 0.067,
+        'O' => 0.075,
+        'P' => 0.019,
+        'Q' => 0.00095,
+        'R' => 0.060,
+        'S' => 0.063,
+        'T' => 0.091,
+        'U' => 0.028,
+        'V' => 0.0098,
+        'W' => 0.0024,
+        'X' => 0.0015,
+        'Y' => 0.002,
+        'Z' => 0.00074,
     }
-);
+});
 
-pub fn freq_mean_err<T: Ord>(
-    ref_tbl: &BTreeMap<T, f64>,
-    obs_tbl: &BTreeMap<T, f64>,
-) -> f64 {
+pub fn freq_mean_err<T: Ord>(ref_tbl: &BTreeMap<T, f64>, obs_tbl: &BTreeMap<T, f64>) -> f64 {
     let mut err = 0.0;
     let all_keys = ref_tbl.keys().chain(obs_tbl.keys()).collect::<Vec<_>>();
     for key in &all_keys {

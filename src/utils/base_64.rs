@@ -2,9 +2,9 @@ use std::hint::unreachable_unchecked;
 use std::ops::{Shl as _, Shr as _};
 
 const B64_CHAR_TABLE: [u8; 64] = [
-    65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
-    97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122,
-    48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 44,
+    65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88,
+    89, 90, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
+    115, 116, 117, 118, 119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 44,
 ];
 
 pub fn encode(buf: &[u8]) -> Vec<u8> {
@@ -51,7 +51,7 @@ fn get_next_6_bits(buf: &[u8], pos: usize) -> u8 {
         _ => unsafe {
             // Safety: pos is a multiple of 6
             unreachable_unchecked()
-        }
+        },
     };
     debug_assert!(res <= 63);
     res
@@ -60,32 +60,18 @@ fn get_next_6_bits(buf: &[u8], pos: usize) -> u8 {
 mod tests {
     use super::*;
     fn run_encode(s: &str) -> String {
-        String::from_utf8(
-            encode(s.as_bytes())
-        ).unwrap()
+        String::from_utf8(encode(s.as_bytes())).unwrap()
     }
 
     #[test]
     fn test_get_next_6_bits() {
-        assert_eq!(
-            get_next_6_bits(&[77], 0),
-            19,
-        );
-        assert_eq!(
-            get_next_6_bits(&[77, 97], 6),
-            22,
-        );
+        assert_eq!(get_next_6_bits(&[77], 0), 19,);
+        assert_eq!(get_next_6_bits(&[77, 97], 6), 22,);
     }
 
     #[test]
     fn test_b64_encode() {
-        assert_eq!(
-           run_encode("light work."),
-           "bGlnaHQgd29yay4=",
-        );
-        assert_eq!(
-           run_encode("light work"),
-           "bGlnaHQgd29yaw==",
-        );
+        assert_eq!(run_encode("light work."), "bGlnaHQgd29yay4=",);
+        assert_eq!(run_encode("light work"), "bGlnaHQgd29yaw==",);
     }
 }
