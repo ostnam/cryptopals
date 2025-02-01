@@ -1,4 +1,6 @@
 #![feature(iter_map_windows)]
+use std::collections::BTreeMap;
+
 use base64::prelude::*;
 use rayon::prelude::*;
 
@@ -141,4 +143,43 @@ fn challenge_1_7() {
     let as_str = String::from_utf8(output).unwrap();
 
     assert_eq!(&as_str[..16], "I'm back and I'm",);
+}
+
+#[test]
+fn challenge_1_8() {
+    let input = include_str!("../data/data_1-8.txt")
+        .lines()
+        .map(|x| hex::decode(x).unwrap())
+        .collect::<Vec<_>>();
+
+    // For a given key, ECB encrypts every instance of a 16 byte block into
+    // the same 16 bytes of cypher text
+    // As a result, in ASCII english, statistics on the distributions of pairs of chars
+    // still apply.
+    // Most of the ciphers have 0 repeats of a 16 byte blocks, some have one, and another has 8.
+    // The latter was most likely the one encrypted using ECB.
+    let (ecb_block_idx, ecb_repeated_block) = input
+        .par_iter()
+        .map(|v| {
+            // compute the number of repetition of each 2-byte block.
+            let mut res: BTreeMap<(u8, u8), u32> = BTreeMap::new();
+            for chunk in v.chunks_exact(2) {
+                *res.entry((chunk[0], chunk[1])).or_default() += 1;
+            }
+            res
+        })
+        // for each cipher, get the number of repeated block
+        .map(|x| x.values().filter(|x| **x > 1).count())
+        .enumerate()
+        .max_by_key(|(_, v)| *v)
+        .unwrap();
+
+    assert_eq!(
+        ecb_block_idx,
+        132,
+    );
+    assert_eq!(
+        ecb_repeated_block,
+       8,
+    );
 }
