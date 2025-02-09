@@ -6,7 +6,6 @@ use lib::symmetric_crypto::ecb_decrypt;
 use rayon::prelude::*;
 
 use lib::utils::base_64;
-use lib::utils::freq_2mer;
 use lib::utils::freq_char;
 use lib::utils::hamming::bitwise_hamming_distance;
 use lib::utils::xor;
