@@ -1,6 +1,8 @@
 #![feature(iter_map_windows)]
 
+#[cfg(test)]
 pub mod set_1;
+#[cfg(test)]
 pub mod set_2;
 
 pub fn main() {

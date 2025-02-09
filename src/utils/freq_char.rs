@@ -1,9 +1,9 @@
-use std::cell::LazyCell;
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use maplit::btreemap;
 
-pub const ENG_CHAR_FREQ_TBL: LazyCell<BTreeMap<char, f64>> = LazyCell::new(|| {
+pub static ENG_CHAR_FREQ_TBL: LazyLock<BTreeMap<char, f64>> = LazyLock::new(|| {
     btreemap! {
         'A' => 0.082,
         'B' => 0.015,

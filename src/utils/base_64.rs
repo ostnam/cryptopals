@@ -57,6 +57,7 @@ fn get_next_6_bits(buf: &[u8], pos: usize) -> u8 {
     res
 }
 
+#[cfg(test)]
 mod tests {
     use super::*;
     fn run_encode(s: &str) -> String {

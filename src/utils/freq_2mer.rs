@@ -1,9 +1,9 @@
-use std::cell::LazyCell;
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 static ENG_2MER_FREQ_TBL_RAW: &str = include_str!("../../data/eng_2mer_tbl.json");
 
-pub const ENG_2MER_FREQ_TBL: LazyCell<BTreeMap<(char, char), f64>> = LazyCell::new(|| {
+pub static ENG_2MER_FREQ_TBL: LazyLock<BTreeMap<(char, char), f64>> = LazyLock::new(|| {
     let parsed: BTreeMap<&str, f64> = serde_json::from_str(ENG_2MER_FREQ_TBL_RAW).unwrap();
     parsed
         .into_iter()
