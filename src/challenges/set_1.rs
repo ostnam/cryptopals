@@ -5,11 +5,11 @@ use base64::prelude::*;
 use lib::symmetric_crypto::ecb_decrypt;
 use rayon::prelude::*;
 
-use lib::utils::base_64;
-use lib::utils::freq_char;
-use lib::utils::hamming::bitwise_hamming_distance;
-use lib::utils::xor;
-use lib::utils::xor::break_single_char_xor;
+use lib::base_64;
+use lib::freq_char;
+use lib::hamming::bitwise_hamming_distance;
+use lib::xor;
+use lib::xor::break_single_char_xor;
 
 #[test]
 fn challenge_1_1() {
@@ -44,7 +44,7 @@ fn challenge_1_3() {
 
 #[test]
 fn challenge_1_4() {
-    let inputs = include_str!("../data/data_1-4.txt")
+    let inputs = include_str!("../../data/data_1-4.txt")
         .lines()
         .par_bridge()
         .map(|x| hex::decode(x.trim()).unwrap());
@@ -79,7 +79,7 @@ fn challenge_1_6() {
         37,
     );
 
-    let input = include_str!("../data/data_1-6.txt")
+    let input = include_str!("../../data/data_1-6.txt")
         .to_string()
         .replace("\n", "");
     let input_bytes = BASE64_STANDARD.decode(&input).unwrap();
@@ -127,7 +127,7 @@ fn challenge_1_6() {
 fn challenge_1_7() {
     let encrypted = BASE64_STANDARD
         .decode(
-            include_str!("../data/data_1-7.txt")
+            include_str!("../../data/data_1-7.txt")
                 .to_string()
                 .replace("\n", ""),
         )
@@ -141,7 +141,7 @@ fn challenge_1_7() {
 
 #[test]
 fn challenge_1_8() {
-    let input = include_str!("../data/data_1-8.txt")
+    let input = include_str!("../../data/data_1-8.txt")
         .lines()
         .map(|x| hex::decode(x).unwrap())
         .collect::<Vec<_>>();

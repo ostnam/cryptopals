@@ -1,7 +1,5 @@
 use rayon::prelude::*;
 
-use crate::utils::xor;
-
 use super::freq_char;
 
 pub fn xor_bytes(a: &[u8], b: &[u8]) -> Option<Box<[u8]>> {
@@ -20,7 +18,7 @@ pub fn break_single_char_xor(src: &[u8]) -> Option<(String, f64)> {
     (u8::MIN..=u8::MAX)
         .par_bridge()
         .map(|key| {
-            let decoded = xor::xor_bytes(
+            let decoded = xor_bytes(
                 src,
                 &std::iter::repeat(key).take(src.len()).collect::<Vec<u8>>(),
             )?;

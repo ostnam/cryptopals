@@ -3,7 +3,7 @@ use std::num::NonZero;
 use base64::prelude::*;
 
 use lib::symmetric_crypto::{cbc_decrypt, BlockMode};
-use lib::utils::pkcs::pkcs7_pad;
+use lib::pkcs::pkcs7_pad;
 
 #[test]
 fn challenge_2_9() {
@@ -15,7 +15,7 @@ fn challenge_2_9() {
 
 #[test]
 fn challenge_2_10() {
-    let input = include_str!("../data/data_2-10.txt").replace("\n", "");
+    let input = include_str!("../../data/data_2-10.txt").replace("\n", "");
     let input = BASE64_STANDARD.decode(input).unwrap();
 
     let decrypted = cbc_decrypt(

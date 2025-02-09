@@ -1,6 +1,6 @@
 use openssl::cipher::CipherRef;
 
-use crate::utils::xor::xor_bytes;
+use crate::xor::xor_bytes;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum BlockMode {

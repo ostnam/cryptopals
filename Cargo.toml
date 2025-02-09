@@ -5,15 +5,11 @@ edition = "2021"
 
 [lib]
 name = "lib"
-path = "src/lib.rs"
-
-[[bin]]
-name = "gen_2mer_table"
-path = "src/gen_2mer_table.rs"
+path = "src/lib/mod.rs"
 
 [[bin]]
 name = "challenges"
-path = "src/challenges.rs"
+path = "src/challenges/mod.rs"
 
 [dependencies]
 base64 = "0.22.1"
