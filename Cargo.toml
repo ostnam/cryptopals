@@ -14,6 +14,7 @@ path = "src/challenges/mod.rs"
 [dependencies]
 base64 = "0.22.1"
 bio = "2.0.3"
+const-random = "0.1.18"
 hex = "0.4.3"
 maplit = "1.0.2"
 openssl = "0.10.69"

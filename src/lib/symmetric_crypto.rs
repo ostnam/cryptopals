@@ -112,3 +112,18 @@ pub fn ecb_encrypt(
     ctx.cipher_update_vec(src, &mut res).unwrap();
     res.into_boxed_slice()
 }
+
+/// src should be padded to cipher.block_size()
+pub fn try_ecb_encrypt(
+    src: &[u8],
+    key: &[u8],
+    cipher: &'static CipherRef,
+) -> Option<Box<[u8]>> {
+    let mut ctx = openssl::cipher_ctx::CipherCtx::new().ok()?;
+    ctx.encrypt_init(Some(cipher), Some(key), None).ok()?;
+    ctx.set_padding(false);
+    let mut res = Vec::with_capacity(src.len());
+    ctx.cipher_update_vec(src, &mut res).ok()?;
+    ctx.cipher_final_vec(&mut res).ok()?;
+    Some(res.into_boxed_slice())
+}

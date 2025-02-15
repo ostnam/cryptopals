@@ -1,9 +1,38 @@
+use std::collections::BTreeSet;
 use std::num::NonZero;
 
 use base64::prelude::*;
 
+use bio::stats::combinatorics::combinations;
 use lib::symmetric_crypto::{cbc_decrypt, BlockMode};
 use lib::pkcs::pkcs7_pad;
+
+fn ecb_cbc_oracle(ciphertext: &[u8], block_size: usize) -> BlockMode {
+    const P_VALUE: f64 = 0.01;
+    let mut seen = BTreeSet::new();
+    let mut has_repeat = false;
+    for chunk in ciphertext.chunks_exact(block_size) {
+        let seen_before = !seen.insert(chunk);
+        if seen_before {
+            has_repeat = true;
+            break;
+        }
+    }
+    let num_possible_chunks = (256.0_f64).powi(block_size as i32);
+    let p_chunks_different = (num_possible_chunks - 1.0) / num_possible_chunks;
+    // https://en.wikipedia.org/wiki/Birthday_problem#Simple_exponentiation
+    let probability_no_repeat = p_chunks_different.powf(combinations(
+        (ciphertext.len() / block_size) as u64,
+        2,
+    ));
+    let probability_repeat = 1.0 - probability_no_repeat;
+    if has_repeat && probability_repeat <= P_VALUE {
+        BlockMode::Ecb
+    } else {
+        BlockMode::Cbc
+    }
+}
+
 
 #[test]
 fn challenge_2_9() {
@@ -32,9 +61,6 @@ fn challenge_2_10() {
 }
 
 pub mod challenge_2_11 {
-    use std::collections::{BTreeMap, BTreeSet};
-
-    use bio::stats::combinatorics::combinations;
     use lib::symmetric_crypto::{cbc_encrypt, ecb_encrypt};
     use rand::{Rng, SeedableRng as _};
 
@@ -73,32 +99,6 @@ pub mod challenge_2_11 {
         encrypted
     }
 
-    fn ecb_cbc_oracle(ciphertext: &[u8], block_size: usize) -> BlockMode {
-        const P_VALUE: f64 = 0.01;
-        let mut seen = BTreeSet::new();
-        let mut has_repeat = false;
-        for chunk in ciphertext.chunks_exact(block_size) {
-            let seen_before = !seen.insert(chunk);
-            if seen_before {
-                has_repeat = true;
-                break;
-            }
-        }
-        let num_possible_chunks = (256.0_f64).powi(block_size as i32);
-        let p_chunks_different = (num_possible_chunks - 1.0) / num_possible_chunks;
-        // https://en.wikipedia.org/wiki/Birthday_problem#Simple_exponentiation
-        let probability_no_repeat = p_chunks_different.powf(combinations(
-            (ciphertext.len() / block_size) as u64,
-            2,
-        ));
-        let probability_repeat = 1.0 - probability_no_repeat;
-        if has_repeat && probability_repeat <= P_VALUE {
-            BlockMode::Ecb
-        } else {
-            BlockMode::Cbc
-        }
-    }
-
     #[test]
     fn run() {
         let mut rng = rand::rngs::StdRng::from_os_rng(); // initialize CSPRNG
@@ -113,5 +113,111 @@ pub mod challenge_2_11 {
                 mode,
             );
         }
+    }
+}
+
+pub mod challenge_2_12 {
+    use super::*;
+    use std::{collections::VecDeque, sync::LazyLock};
+
+    use base64::prelude::*;
+    use const_random::const_random;
+    use openssl::cipher::Cipher;
+
+    use lib::symmetric_crypto::{try_ecb_encrypt, BlockMode};
+
+    static SUFFIX: LazyLock<Box<[u8]>> = LazyLock::new(||
+        BASE64_STANDARD.decode(
+            "Um9sbGluJyBpbiBteSA1LjAKV2l0aCBteSByYWctdG9wIGRvd24gc28gbXkgaGFpciBjYW4gYmxvdwpUaGUgZ2lybGllcyBvbiBzdGFuZGJ5IHdhdmluZyBqdXN0IHRvIHNheSBoaQpEaWQgeW91IHN0b3A/IE5vLCBJIGp1c3QgZHJvdmUgYnkK"
+        )
+            .unwrap()
+            .into_boxed_slice()
+    );
+
+    fn oracle(plaintext: &[u8]) -> Option<Box<[u8]>> {
+        // library is broken so we have to do this manually
+        // https://github.com/tkaitchuck/constrandom/issues/36
+        const KEY: [u8; 16] = [
+            const_random!(u8), const_random!(u8), const_random!(u8), const_random!(u8),
+            const_random!(u8), const_random!(u8), const_random!(u8), const_random!(u8),
+            const_random!(u8), const_random!(u8), const_random!(u8), const_random!(u8),
+            const_random!(u8), const_random!(u8), const_random!(u8), const_random!(u8),
+        ];
+        let mut suffixed = Vec::with_capacity(plaintext.len() + SUFFIX.len());
+        suffixed.extend_from_slice(&plaintext);
+        suffixed.extend_from_slice(&SUFFIX);
+        let padded = pkcs7_pad(&suffixed, NonZero::new(16_u8).unwrap());
+
+        try_ecb_encrypt(&padded, &KEY, Cipher::aes_128_ecb())
+    }
+
+    fn infer_block_size(oracle: fn(&[u8]) -> Option<Box<[u8]>>) -> Option<usize> {
+        let mut bytes = Vec::new();
+        let length1 = oracle(&bytes)?.len();
+        for _ in 0..1024 {
+            bytes.push(1);
+            let Some(cipher2) = oracle(&bytes) else { continue; };
+            if cipher2.len() > length1 {
+                return Some(cipher2.len() - length1);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn run() {
+        // guess block size
+        let block_size = infer_block_size(oracle).unwrap();
+        assert_eq!(block_size, Cipher::aes_128_ecb().block_size());
+
+        // detect that we're using ECB
+        let plaintext = b"
+            I'm pretty sure there is something wrong with how we're expected to detect ECB mode.
+            Since ECB will always encrypt the same plaintext block to the same ciphertext block
+            (using the same key), frequency analysis can be used to detect it, since it's highly
+            unlikely that using another mode will lead to repeated blocks. However, this requires
+            a very small block size or a large corpus of ciphertext to work: AES128 uses blocks of
+            16 bytes, and it's unlikely that a couple sentence of ASCII english will have a repeated
+            sequence of 16 characters, separated by a distance which is a multiple of 16 characters.
+            Therefore I will add the smallest number of zeroes here to make it work: 00000000000000000000000000000000000000000
+        ";
+        let mut padded_plaintext = Vec::from(plaintext);
+        while (padded_plaintext.len() + SUFFIX.len()) % block_size != 0 {
+            padded_plaintext.push(0);
+        }
+        let encrypted = oracle(&padded_plaintext).unwrap();
+        assert_eq!(ecb_cbc_oracle(&encrypted, block_size), BlockMode::Ecb);
+
+        // decode the unknown suffix added to each oracle call
+        let num_decodable_bytes = oracle(&[]).unwrap().len();
+        let num_decodable_blocks = num_decodable_bytes / block_size;
+        let mut known_bytes = vec![0; block_size - 1];
+
+        for block_idx in 0..num_decodable_blocks {
+            let block_begin = block_idx * block_size;
+            let block_end = block_begin + block_size;
+            'bytes:
+            for byte_idx in 0..block_size {
+                let prefix = vec![0; block_size - 1 - byte_idx];
+                let cipher = oracle(&prefix).unwrap();
+                let target_block = &cipher[block_begin..block_end];
+                let mut mask = known_bytes
+                    .windows(block_size - 1)
+                    .last()
+                    .unwrap()
+                    .to_vec();
+                for last_byte in 0..=u8::MAX {
+                    mask.push(last_byte);
+                    let cipher = oracle(&mask).unwrap();
+                    mask.pop();
+                    if &cipher[0..block_size] == target_block {
+                        known_bytes.push(last_byte);
+                        continue 'bytes;
+                    }
+                }
+            }
+        }
+        known_bytes.drain(0..block_size - 1);
+        assert_eq!(&known_bytes[..known_bytes.len() - 1], &**SUFFIX);
     }
 }
