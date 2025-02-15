@@ -148,7 +148,7 @@ fn challenge_1_8() {
 
     // For a given key, ECB encrypts every instance of a 16 byte block into
     // the same 16 bytes of cypher text.
-    // A random repeat of a 16 byte block is highly unlikely, and is most likely due to EBC
+    // A random repeat of a 16 byte block is highly unlikely, and is most likely due to ECB
     // encoding the same block.
     let (ecb_block_idx, _) = input
         .iter()
@@ -165,8 +165,5 @@ fn challenge_1_8() {
         .find(|(_, v)| *v)
         .unwrap();
 
-    assert_eq!(
-        ecb_block_idx,
-        132,
-    );
+    assert_eq!(ecb_block_idx, 132,);
 }

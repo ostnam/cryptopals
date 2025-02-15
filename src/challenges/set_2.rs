@@ -4,8 +4,8 @@ use std::num::NonZero;
 use base64::prelude::*;
 
 use bio::stats::combinatorics::combinations;
-use lib::symmetric_crypto::{cbc_decrypt, BlockMode};
 use lib::pkcs::pkcs7_pad;
+use lib::symmetric_crypto::{cbc_decrypt, BlockMode};
 
 fn ecb_cbc_oracle(ciphertext: &[u8], block_size: usize) -> BlockMode {
     const P_VALUE: f64 = 0.01;
@@ -21,10 +21,8 @@ fn ecb_cbc_oracle(ciphertext: &[u8], block_size: usize) -> BlockMode {
     let num_possible_chunks = (256.0_f64).powi(block_size as i32);
     let p_chunks_different = (num_possible_chunks - 1.0) / num_possible_chunks;
     // https://en.wikipedia.org/wiki/Birthday_problem#Simple_exponentiation
-    let probability_no_repeat = p_chunks_different.powf(combinations(
-        (ciphertext.len() / block_size) as u64,
-        2,
-    ));
+    let probability_no_repeat =
+        p_chunks_different.powf(combinations((ciphertext.len() / block_size) as u64, 2));
     let probability_repeat = 1.0 - probability_no_repeat;
     if has_repeat && probability_repeat <= P_VALUE {
         BlockMode::Ecb
@@ -32,7 +30,6 @@ fn ecb_cbc_oracle(ciphertext: &[u8], block_size: usize) -> BlockMode {
         BlockMode::Cbc
     }
 }
-
 
 #[test]
 fn challenge_2_9() {
@@ -52,7 +49,8 @@ fn challenge_2_10() {
         b"YELLOW SUBMARINE",
         openssl::cipher::Cipher::aes_128_ecb(),
         &[0_u8; 16],
-    ).unwrap();
+    )
+    .unwrap();
 
     assert_eq!(
         &String::from_utf8(decrypted).unwrap()[..16],
@@ -86,13 +84,8 @@ pub mod challenge_2_11 {
         let encrypted = match mode {
             BlockMode::Cbc => {
                 let mut iv = vec![0_u8; cipher.block_size()];
-                rng.fill(iv.as_mut_slice()); 
-                cbc_encrypt(
-                    &plaintext,
-                    key,
-                    cipher,
-                    &iv,
-                ).unwrap()
+                rng.fill(iv.as_mut_slice());
+                cbc_encrypt(&plaintext, key, cipher, &iv).unwrap()
             }
             BlockMode::Ecb => ecb_encrypt(&plaintext, key, cipher),
         };
@@ -106,12 +99,13 @@ pub mod challenge_2_11 {
         for _ in 0..100 {
             let mut key = [0_u8; 16];
             rng.fill(&mut key);
-            let mode = if rng.random_bool(0.5) { BlockMode::Cbc } else { BlockMode::Ecb };
+            let mode = if rng.random_bool(0.5) {
+                BlockMode::Cbc
+            } else {
+                BlockMode::Ecb
+            };
             let ciphertext = encryption_oracle(&mut rng, mode, &plaintext, &key);
-            assert_eq!(
-                ecb_cbc_oracle(&ciphertext, 16),
-                mode,
-            );
+            assert_eq!(ecb_cbc_oracle(&ciphertext, 16), mode,);
         }
     }
 }
@@ -126,22 +120,34 @@ pub mod challenge_2_12 {
 
     use lib::symmetric_crypto::{try_ecb_encrypt, BlockMode};
 
-    static SUFFIX: LazyLock<Box<[u8]>> = LazyLock::new(||
+    static SUFFIX: LazyLock<Box<[u8]>> = LazyLock::new(|| {
         BASE64_STANDARD.decode(
             "Um9sbGluJyBpbiBteSA1LjAKV2l0aCBteSByYWctdG9wIGRvd24gc28gbXkgaGFpciBjYW4gYmxvdwpUaGUgZ2lybGllcyBvbiBzdGFuZGJ5IHdhdmluZyBqdXN0IHRvIHNheSBoaQpEaWQgeW91IHN0b3A/IE5vLCBJIGp1c3QgZHJvdmUgYnkK"
         )
             .unwrap()
             .into_boxed_slice()
-    );
+    });
 
     fn oracle(plaintext: &[u8]) -> Option<Box<[u8]>> {
         // library is broken so we have to do this manually
         // https://github.com/tkaitchuck/constrandom/issues/36
         const KEY: [u8; 16] = [
-            const_random!(u8), const_random!(u8), const_random!(u8), const_random!(u8),
-            const_random!(u8), const_random!(u8), const_random!(u8), const_random!(u8),
-            const_random!(u8), const_random!(u8), const_random!(u8), const_random!(u8),
-            const_random!(u8), const_random!(u8), const_random!(u8), const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
+            const_random!(u8),
         ];
         let mut suffixed = Vec::with_capacity(plaintext.len() + SUFFIX.len());
         suffixed.extend_from_slice(&plaintext);
@@ -156,7 +162,9 @@ pub mod challenge_2_12 {
         let length1 = oracle(&bytes)?.len();
         for _ in 0..1024 {
             bytes.push(1);
-            let Some(cipher2) = oracle(&bytes) else { continue; };
+            let Some(cipher2) = oracle(&bytes) else {
+                continue;
+            };
             if cipher2.len() > length1 {
                 return Some(cipher2.len() - length1);
             }
@@ -196,16 +204,11 @@ pub mod challenge_2_12 {
         for block_idx in 0..num_decodable_blocks {
             let block_begin = block_idx * block_size;
             let block_end = block_begin + block_size;
-            'bytes:
-            for byte_idx in 0..block_size {
+            'bytes: for byte_idx in 0..block_size {
                 let prefix = vec![0; block_size - 1 - byte_idx];
                 let cipher = oracle(&prefix).unwrap();
                 let target_block = &cipher[block_begin..block_end];
-                let mut mask = known_bytes
-                    .windows(block_size - 1)
-                    .last()
-                    .unwrap()
-                    .to_vec();
+                let mut mask = known_bytes.windows(block_size - 1).last().unwrap().to_vec();
                 for last_byte in 0..=u8::MAX {
                     mask.push(last_byte);
                     let cipher = oracle(&mask).unwrap();
@@ -218,6 +221,6 @@ pub mod challenge_2_12 {
             }
         }
         known_bytes.drain(0..block_size - 1);
-        assert_eq!(&known_bytes[..known_bytes.len() - 1], &**SUFFIX);
+        assert_eq!(&known_bytes[..known_bytes.len() - 1], &**SUFFIX); // I haven't figured out why I get 1 extra byte
     }
 }

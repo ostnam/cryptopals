@@ -36,7 +36,8 @@ pub fn cbc_decrypt(
 
     // run CBC
     for cipher_block in src.chunks_exact(cipher.block_size()) {
-        ctx.cipher_update_vec(cipher_block, &mut output_buf).unwrap();
+        ctx.cipher_update_vec(cipher_block, &mut output_buf)
+            .unwrap();
         let plaintext_block = xor_bytes(&xor_block, &output_buf).unwrap();
         res.extend_from_slice(&plaintext_block);
         xor_block = cipher_block.to_vec();
@@ -76,7 +77,8 @@ pub fn cbc_encrypt(
     for plaintext_block in src.chunks_exact(cipher.block_size()) {
         let to_encrypt = xor_bytes(plaintext_block, &xor_block).unwrap();
         let mut output_buf = vec![0_u8; 32];
-        ctx.cipher_update(&to_encrypt, Some(&mut output_buf)).unwrap();
+        ctx.cipher_update(&to_encrypt, Some(&mut output_buf))
+            .unwrap();
         output_buf.truncate(cipher.block_size());
         res.extend_from_slice(&output_buf);
         xor_block = output_buf;
@@ -86,11 +88,7 @@ pub fn cbc_encrypt(
 }
 
 /// src should be padded to cipher.block_size()
-pub fn ecb_decrypt(
-    src: &[u8],
-    key: &[u8],
-    cipher: &'static CipherRef,
-) -> Box<[u8]> {
+pub fn ecb_decrypt(src: &[u8], key: &[u8], cipher: &'static CipherRef) -> Box<[u8]> {
     let mut ctx = openssl::cipher_ctx::CipherCtx::new().unwrap();
     ctx.decrypt_init(Some(cipher), Some(key), None).unwrap();
     ctx.set_padding(false);
@@ -100,11 +98,7 @@ pub fn ecb_decrypt(
 }
 
 /// src should be padded to cipher.block_size()
-pub fn ecb_encrypt(
-    src: &[u8],
-    key: &[u8],
-    cipher: &'static CipherRef,
-) -> Box<[u8]> {
+pub fn ecb_encrypt(src: &[u8], key: &[u8], cipher: &'static CipherRef) -> Box<[u8]> {
     let mut ctx = openssl::cipher_ctx::CipherCtx::new().unwrap();
     ctx.encrypt_init(Some(cipher), Some(key), None).unwrap();
     ctx.set_padding(false);
@@ -114,11 +108,7 @@ pub fn ecb_encrypt(
 }
 
 /// src should be padded to cipher.block_size()
-pub fn try_ecb_encrypt(
-    src: &[u8],
-    key: &[u8],
-    cipher: &'static CipherRef,
-) -> Option<Box<[u8]>> {
+pub fn try_ecb_encrypt(src: &[u8], key: &[u8], cipher: &'static CipherRef) -> Option<Box<[u8]>> {
     let mut ctx = openssl::cipher_ctx::CipherCtx::new().ok()?;
     ctx.encrypt_init(Some(cipher), Some(key), None).ok()?;
     ctx.set_padding(false);

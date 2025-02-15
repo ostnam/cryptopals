@@ -1,9 +1,6 @@
 use std::num::NonZero;
 
-pub fn pkcs7_pad(
-    src: &[u8],
-    block_size: NonZero<u8>,
-) -> Vec<u8> {
+pub fn pkcs7_pad(src: &[u8], block_size: NonZero<u8>) -> Vec<u8> {
     let block_size = block_size.get() as usize;
     let mut res = Vec::from(src);
     let to_add = block_size - src.len() % block_size;
