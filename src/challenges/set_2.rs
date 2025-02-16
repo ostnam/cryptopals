@@ -224,3 +224,106 @@ pub mod challenge_2_12 {
         assert_eq!(&known_bytes[..known_bytes.len() - 1], &**SUFFIX); // I haven't figured out why I get 1 extra byte
     }
 }
+
+pub mod challenge_2_13 {
+    use std::str;
+    use std::{collections::BTreeMap, num::NonZero};
+
+    use const_random::const_random;
+    use openssl::cipher::Cipher;
+
+    use lib::pkcs::{pkcs7_pad, pkcs7_unpad};
+    use lib::symmetric_crypto::{ecb_decrypt, ecb_encrypt};
+
+    const KEY: [u8; 16] = [
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+    ];
+
+    fn parse_kv(src: &str) -> BTreeMap<String, String> {
+        src.split("&")
+            .map(|x| x.split_once("="))
+            .filter_map(|x| x)
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .collect()
+    }
+
+    fn profile_for(email: &str) -> String {
+        let first_valid_idx = email
+            .find("&")
+            .map(|x| x + 1)
+            .unwrap_or(0)
+            .max(email.find("=").map(|x| x + 1).unwrap_or(0));
+        let last_valid_idx = email
+            .rfind("&")
+            .unwrap_or(email.len())
+            .min(email.rfind("=").unwrap_or(email.len()));
+        let sanitized_email = &email[first_valid_idx..last_valid_idx];
+
+        format!("email={sanitized_email}&uid=10&role=user")
+    }
+
+    fn encrypt_profile(profile: &str) -> Box<[u8]> {
+        let encoded = profile_for(profile);
+        let padded = pkcs7_pad(encoded.as_bytes(), NonZero::new(16_u8).unwrap());
+        ecb_encrypt(&padded, &KEY, Cipher::aes_128_ecb())
+    }
+
+    fn parse_encrypted_profile(profile: &[u8]) -> BTreeMap<String, String> {
+        let decrypted = ecb_decrypt(profile, &KEY, Cipher::aes_128_ecb());
+        let unpadded = pkcs7_unpad(&decrypted).unwrap();
+        let as_str = String::from_utf8(unpadded.to_vec()).unwrap();
+        parse_kv(&as_str)
+    }
+
+    #[test]
+    fn run() {
+        // Since the encoding removes all the special characters in the email,
+        // we can't use the oracle to discover what a block containing
+        // 'role=admin' will be encrypted to.
+        // However, we can craft a valid block that starts with admin, get its
+        // encrypted form, and copy it into the correct location of an encrypted
+        // profile.
+        //
+        // In our case, the admin position is in the last block, so if we
+        // want to make abcde@fgh.com admin, we have to find the value of
+        // the last block here:
+        //      Block 1   |     Block 2   |     Block 3    |
+        // 0123456789abcdef0123456789abcdef0123456789abcdef
+        // email=abcde@fgh.com&uid=10&role=admin-----------
+        // with - being the correct padding byte (11)
+        //
+        // We can do this by using the email abc@de.comadmin-----------
+        //      Block 1   |     Block 2   |     Block 3    |
+        // 0123456789abcdef0123456789abcdef0123456789abcdef
+        // email=abc@de.comadmin-----------&role=...
+        let mut email = b"abc@de.comadmin".to_vec();
+        email.append(&mut vec![11; 11]);
+        let email = String::from_utf8(email).unwrap();
+        let admin_block = &encrypt_profile(&email)[16..32];
+        let mut user_profile = encrypt_profile("abcde@fgh.com");
+        user_profile.as_mut()[32..48].copy_from_slice(admin_block);
+        assert_eq!(
+            parse_encrypted_profile(&user_profile),
+            BTreeMap::from([
+                ("email".to_string(), "abcde@fgh.com".to_string()),
+                ("uid".to_string(), "10".to_string()),
+                ("role".to_string(), "admin".to_string()),
+            ])
+        );
+    }
+}

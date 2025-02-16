@@ -10,3 +10,14 @@ pub fn pkcs7_pad(src: &[u8], block_size: NonZero<u8>) -> Vec<u8> {
     }
     res
 }
+
+/// Returns None if src isn't correctly padded.
+pub fn pkcs7_unpad(src: &[u8]) -> Option<&[u8]> {
+    let last = src.last().copied()? as usize;
+    for i in &src[src.len() - last..] {
+        if *i as usize != last {
+            return None;
+        }
+    }
+    Some(&src[..src.len() - last])
+}
