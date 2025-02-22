@@ -20,7 +20,7 @@ pub fn break_single_char_xor(src: &[u8]) -> Option<(String, f64)> {
         .map(|key| {
             let decoded = xor_bytes(
                 src,
-                &std::iter::repeat(key).take(src.len()).collect::<Vec<u8>>(),
+                &std::iter::repeat_n(key, src.len()).collect::<Vec<u8>>(),
             )?;
             let decoded_str = std::str::from_utf8(&decoded).ok()?;
             let freq = freq_char::get_letter_freq(decoded_str);
