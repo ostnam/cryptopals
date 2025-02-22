@@ -4,7 +4,7 @@ use std::num::NonZero;
 use base64::prelude::*;
 
 use bio::stats::combinatorics::combinations;
-use lib::pkcs::pkcs7_pad;
+use lib::pkcs::{pkcs7_pad, pkcs7_unpad};
 use lib::symmetric_crypto::{cbc_decrypt, BlockMode};
 
 fn ecb_cbc_oracle(ciphertext: &[u8], block_size: usize) -> BlockMode {
@@ -326,4 +326,13 @@ pub mod challenge_2_13 {
             ])
         );
     }
+}
+
+#[test]
+fn challenge_2_15() {
+    assert!(pkcs7_unpad(b"ICE ICE BABY\x04\x04\x04\x04").is_some());
+    assert!(pkcs7_unpad(b"ICE ICE BABY\x05\x05\x05").is_none());
+    assert!(pkcs7_unpad(b"ICE ICE BABY\x01\x02\x03\x04").is_none());
+    assert!(pkcs7_unpad(b"ICE ICE BABY").is_none());
+    assert!(pkcs7_unpad(b"\x01").is_some());
 }
