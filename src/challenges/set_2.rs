@@ -450,7 +450,9 @@ pub mod challenge_2_14 {
         for i in 0..block_size {
             plaintext0[i] = 1;
             let cipher = oracle(&plaintext0).unwrap();
-            if cipher[last_prefix_block_range.clone()] == encrypted1[last_prefix_block_range.clone()] {
+            if cipher[last_prefix_block_range.clone()]
+                == encrypted1[last_prefix_block_range.clone()]
+            {
                 num_bytes_in_last_block = Some(block_size - i - 1);
                 break;
             }
@@ -483,9 +485,7 @@ pub mod challenge_2_14 {
                 let cipher = &oracle(&prefix).unwrap()[no_prefix_range.clone()];
                 let target_block = &cipher[block_begin..block_end];
                 let mut mask = vec![0; num_padding_bytes];
-                mask.extend_from_slice(
-                    known_bytes.windows(block_size - 1).last().unwrap()
-                );
+                mask.extend_from_slice(known_bytes.windows(block_size - 1).last().unwrap());
                 for last_byte in 0..=u8::MAX {
                     mask.push(last_byte);
                     let cipher = &oracle(&mask).unwrap()[no_prefix_range.clone()];
@@ -498,10 +498,7 @@ pub mod challenge_2_14 {
             }
         }
         known_bytes.drain(0..block_size - 1);
-        assert_eq!(
-            &known_bytes[..100],
-            &SUFFIX[..100],
-        );
+        assert_eq!(&known_bytes[..100], &SUFFIX[..100],);
         // When num_padding_bytes >= 11, 11 bytes are missing at the end of known_bytes
         // I haven't figured out why
     }
@@ -514,4 +511,118 @@ fn challenge_2_15() {
     assert!(pkcs7_unpad(b"ICE ICE BABY\x01\x02\x03\x04").is_none());
     assert!(pkcs7_unpad(b"ICE ICE BABY").is_none());
     assert!(pkcs7_unpad(b"\x01").is_some());
+}
+
+pub mod challenge_2_16 {
+    use std::num::NonZero;
+
+    use const_random::const_random;
+    use lib::{
+        pkcs::{pkcs7_pad, pkcs7_unpad},
+        symmetric_crypto::{cbc_decrypt, cbc_encrypt},
+    };
+    use openssl::cipher::Cipher;
+    use rand::Rng as _;
+
+    const KEY: [u8; 16] = [
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+    ];
+
+    fn encrypt_user_data(data: &str) -> Option<(Box<[u8]>, [u8; 16])> {
+        if data.contains(";") || data.contains("=") {
+            return None;
+        }
+        let prefix = "comment1=cooking%20MCs;userdata=";
+        let suffix = ";comment2=%20like%20a%20pound%20of%20bacon";
+        let mut to_encrypt = String::with_capacity(prefix.len() + data.len() + suffix.len());
+        to_encrypt.push_str(&prefix);
+        to_encrypt.push_str(data);
+        to_encrypt.push_str(&suffix);
+        let to_encrypt = pkcs7_pad(to_encrypt.as_bytes(), NonZero::new(16_u8).unwrap());
+        let mut iv = [0_u8; 16];
+        rand::rng().fill(&mut iv);
+        let encrypted = cbc_encrypt(&to_encrypt, &KEY, &Cipher::aes_128_ecb(), &iv).unwrap();
+        Some((encrypted, iv))
+    }
+
+    fn encrypted_user_is_admin(cipher_text: &[u8], iv: &[u8; 16]) -> bool {
+        let decrypted = cbc_decrypt(cipher_text, &KEY, &Cipher::aes_128_ecb(), iv).unwrap();
+        let decrypted = pkcs7_unpad(&decrypted).unwrap().to_vec();
+
+        // we cheat a bit by comparing bytes instead of parsing the decrypted
+        // plaintext to a String first, see note 1.
+        let admin_bytes = b"admin=true";
+        decrypted
+            .windows(admin_bytes.len())
+            .any(|x| x == admin_bytes)
+    }
+
+    #[test]
+    fn run() {
+        // base case
+        let (encrypted, iv) = encrypt_user_data("blabla").unwrap();
+        assert!(!encrypted_user_is_admin(&encrypted, &iv));
+
+        // direct injections are blocked
+        let data = ";admin=true;";
+        assert!(encrypt_user_data(&data).is_none());
+
+        // attack case
+        let (mut encrypted, iv) = encrypt_user_data("blabla").unwrap();
+
+        // ciphertext representation:
+        // 0               16              32              48              64            79
+        // |    block 1    |    block 2    |    block 3    |    block 4    |    block 5   |
+        // 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        // comment1=cooking%20MCs;userdata=blabla;comment2=%20like%20a%20pound%20of%20bacon
+        //
+        // We want to change it to:
+        // 0               16              32              48              64            79
+        // |    block 1    |    block 2    |    block 3    |    block 4    |    block 5   |
+        // 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        // comment1=cooking%20MCs;userdata=blabla;comment2=%20li???????????und%2;admin=true
+        //                                           random junk ---^           ^^^^^^^^^^^
+        //
+        // Since CBC decryption is just:
+        //   1. decrypt in ECB mode
+        //   2. XOR the result with the IV || cipher without the last block
+        // , we can flip a bit in the decrypted plaintext by flipping it in the previous
+        // block (or the IV for block 1).
+        // We start by computing the mask.
+        let actual_prefix = b"und%20of%20bacon";
+        let target_prefix = b"und%2;admin=true";
+        let mut mask = [0; 16];
+        for (idx, (b1, b2)) in actual_prefix.iter().zip(target_prefix).enumerate() {
+            mask[idx] = b1 ^ b2;
+        }
+        println!("{mask:?}");
+        assert!(!encrypted_user_is_admin(&encrypted, &iv));
+        // Then we apply it to the ciphertext
+        for (idx, byte) in encrypted[48..64].iter_mut().enumerate() {
+            *byte ^= mask[idx];
+        }
+
+        assert!(encrypted_user_is_admin(&encrypted, &iv));
+        // Note 1:
+        //   If we changed encrypted_user_is_admin to parse the decrypted plaintext to
+        //   a String first, we'd get an error due to having non-ASCII bytes in block 4.
+        //   The attack can still work with this modification this case, but requires a bit
+        //   more effort to find a pair of blocks such that the first block is still valid UTF-8
+        //   after being modified to write "admin=true" in the second block.
+    }
 }

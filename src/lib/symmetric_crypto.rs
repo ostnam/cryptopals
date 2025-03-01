@@ -33,10 +33,10 @@ pub fn cbc_decrypt(
     let mut output_buf = Vec::with_capacity(src.len());
 
     // run CBC
-    ctx.cipher_update_vec(&src, &mut output_buf).unwrap();
+    ctx.cipher_update_vec(src, &mut output_buf).unwrap();
 
     let mut xor_buf = Vec::with_capacity(output_buf.len());
-    xor_buf.extend_from_slice(&iv);
+    xor_buf.extend_from_slice(iv);
     xor_buf.extend(&src[..src.len() - cipher.block_size()]);
 
     xor_bytes(&xor_buf, &output_buf).ok_or("error during XORing")
@@ -161,7 +161,10 @@ mod tests {
             let padded = pkcs7_pad(&data, NonZero::try_from(16).unwrap());
 
             let cipher = cbc_encrypt(&padded, &key, Cipher::aes_128_ecb(), &iv).unwrap();
-            assert_eq!(*cipher, openssl_cbc_encrypt(&padded, &key, &iv, Cipher::aes_128_cbc()));
+            assert_eq!(
+                *cipher,
+                openssl_cbc_encrypt(&padded, &key, &iv, Cipher::aes_128_cbc())
+            );
 
             let decrypted = cbc_decrypt(&cipher, &key, Cipher::aes_128_ecb(), &iv).unwrap();
             let unpadded = pkcs7_unpad(&decrypted).unwrap();
