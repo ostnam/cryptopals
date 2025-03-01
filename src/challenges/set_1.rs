@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use base64::prelude::*;
@@ -6,7 +5,6 @@ use lib::symmetric_crypto::ecb_decrypt;
 use rayon::prelude::*;
 
 use lib::base_64;
-use lib::freq_char;
 use lib::hamming::bitwise_hamming_distance;
 use lib::xor;
 use lib::xor::break_single_char_xor;

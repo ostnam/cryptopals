@@ -48,12 +48,12 @@ fn challenge_2_10() {
         &input,
         b"YELLOW SUBMARINE",
         openssl::cipher::Cipher::aes_128_ecb(),
-        &[0_u8; 16],
+        &[0; 16],
     )
     .unwrap();
 
     assert_eq!(
-        &String::from_utf8(decrypted).unwrap()[..16],
+        &String::from_utf8(decrypted.to_vec()).unwrap()[..16],
         "I'm back and I'm",
     );
 }
@@ -105,7 +105,7 @@ pub mod challenge_2_11 {
                 BlockMode::Ecb
             };
             let ciphertext = encryption_oracle(&mut rng, mode, &plaintext, &key);
-            assert_eq!(ecb_cbc_oracle(&ciphertext, 16), mode,);
+            assert_eq!(ecb_cbc_oracle(&ciphertext, 16), mode);
         }
     }
 }
