@@ -112,6 +112,32 @@ pub fn try_ecb_encrypt(src: &[u8], key: &[u8], cipher: &'static CipherRef) -> Op
     Some(res.into_boxed_slice())
 }
 
+pub fn run_ctr(
+    src: &[u8],
+    key: &[u8],
+    cipher: &'static CipherRef,
+    nonce: u64,
+) -> Option<Box<[u8]>> {
+    let num_blocks = src.len() / cipher.block_size() + 1;
+
+    // generate counter buffer
+    let mut ctr_buf = Vec::new();
+    for i in 0..num_blocks as u64 {
+        ctr_buf.extend_from_slice(&nonce.to_le_bytes());
+        ctr_buf.extend_from_slice(&i.to_le_bytes());
+    }
+
+    let mut ctx = openssl::cipher_ctx::CipherCtx::new().ok()?;
+    ctx.encrypt_init(Some(cipher), Some(key), None).ok()?;
+    ctx.set_padding(false);
+
+    let mut keystream = Vec::with_capacity(ctr_buf.len());
+    ctx.cipher_update_vec(&ctr_buf, &mut keystream).unwrap();
+
+    keystream.truncate(src.len());
+    xor_bytes(src, &keystream)
+}
+
 #[cfg(test)]
 mod tests {
     use std::num::NonZero;

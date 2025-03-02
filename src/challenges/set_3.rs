@@ -1,3 +1,8 @@
+use base64::prelude::*;
+use openssl::cipher::Cipher;
+
+use lib::symmetric_crypto::run_ctr;
+
 mod challenge_3_17 {
     use std::num::NonZero;
 
@@ -127,4 +132,21 @@ mod challenge_3_17 {
         let decoded = pkcs7_unpad(&decoded).unwrap();
         assert_eq!(decoded, plaintext);
     }
+}
+
+#[test]
+fn challenge_3_18() {
+    let src = BASE64_STANDARD
+        .decode("L77na/nrFsKvynd6HzOoG7GHTLXsTVu9qvY/2syLXzhPweyyMTJULu/6/kXX0KSvoOLSFQ==")
+        .unwrap();
+    let plaintext = b"Yo, VIP Let's kick it Ice, Ice, baby Ice, Ice, baby ";
+    assert_eq!(
+        *run_ctr(&src, b"YELLOW SUBMARINE", &Cipher::aes_128_ecb(), 0).unwrap(),
+        *plaintext,
+    );
+
+    assert_eq!(
+        *run_ctr(plaintext, b"YELLOW SUBMARINE", &Cipher::aes_128_ecb(), 0).unwrap(),
+        src,
+    );
 }
