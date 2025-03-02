@@ -135,20 +135,6 @@ mod tests {
         res
     }
 
-    fn openssl_cbc_decrypt(
-        data: &[u8],
-        key: &[u8],
-        iv: &[u8],
-        cipher: &'static CipherRef,
-    ) -> Vec<u8> {
-        let mut ctx = openssl::cipher_ctx::CipherCtx::new().unwrap();
-        ctx.decrypt_init(Some(cipher), Some(key), Some(iv)).unwrap();
-        ctx.set_padding(false);
-        let mut res = Vec::with_capacity(data.len());
-        ctx.cipher_update_vec(&data, &mut res).unwrap();
-        res
-    }
-
     #[test]
     fn cbc_roundtrip() {
         for i in 1..=1000 {
