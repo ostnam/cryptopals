@@ -112,9 +112,8 @@ pub mod challenge_2_11 {
 
 pub mod challenge_2_12 {
     use super::*;
-    use std::{collections::VecDeque, sync::LazyLock};
+    use std::sync::LazyLock;
 
-    use base64::prelude::*;
     use const_random::const_random;
     use openssl::cipher::Cipher;
 
@@ -610,7 +609,6 @@ pub mod challenge_2_16 {
         for (idx, (b1, b2)) in actual_prefix.iter().zip(target_prefix).enumerate() {
             mask[idx] = b1 ^ b2;
         }
-        println!("{mask:?}");
         assert!(!encrypted_user_is_admin(&encrypted, &iv));
         // Then we apply it to the ciphertext
         for (idx, byte) in encrypted[48..64].iter_mut().enumerate() {
