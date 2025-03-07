@@ -1,7 +1,7 @@
 use base64::prelude::*;
 use openssl::cipher::Cipher;
 
-use lib::symmetric_crypto::run_ctr;
+use lib::{rng::MTCtx, symmetric_crypto::run_ctr};
 
 mod challenge_3_17 {
     use std::num::NonZero;
@@ -311,4 +311,17 @@ mod challenge_3_19 {
             "Poets are paranoid",
         );
     }
+}
+
+#[test]
+fn challenge_3_21() {
+    // sample values courtesy of https://gist.github.com/mimoo/8e5d80a2e236b8b6f5ed
+    let mut ctx = MTCtx::new(1131464071);
+    assert_eq!(ctx.sample(), 3521569528);
+    assert_eq!(ctx.sample(), 1101990581);
+    assert_eq!(ctx.sample(), 1076301704);
+    assert_eq!(ctx.sample(), 2948418163);
+    assert_eq!(ctx.sample(), 3792022443);
+    assert_eq!(ctx.sample(), 2697495705);
+    assert_eq!(ctx.sample(), 2002445460);
 }

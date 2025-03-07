@@ -4,5 +4,6 @@ pub mod base_64;
 pub mod freq_char;
 pub mod hamming;
 pub mod pkcs;
+pub mod rng;
 pub mod symmetric_crypto;
 pub mod xor;
