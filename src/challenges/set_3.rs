@@ -325,3 +325,26 @@ fn challenge_3_21() {
     assert_eq!(ctx.sample(), 2697495705);
     assert_eq!(ctx.sample(), 2002445460);
 }
+
+mod challenge_3_22 {
+    use lib::rng::MTCtx;
+    use rand::Rng as _;
+
+    #[test]
+    fn run() {
+        let mut rng = rand::rng();
+        let mock_init_tstamp = rng.random();
+        let first_sample = MTCtx::new(mock_init_tstamp).sample();
+        let mock_rng_tstamp = mock_init_tstamp + rng.random_range(40..=1000);
+
+        // run the attack by simply trying every possible timestamp
+        let mut inferred_seed = None;
+        for possible_init_tstamp in (mock_rng_tstamp - 1000)..=mock_rng_tstamp {
+            if MTCtx::new(possible_init_tstamp).sample() == first_sample {
+                inferred_seed = Some(possible_init_tstamp);
+                break;
+            }
+        }
+        assert_eq!(inferred_seed, Some(mock_init_tstamp));
+    }
+}

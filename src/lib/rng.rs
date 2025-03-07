@@ -27,10 +27,7 @@ impl MTCtx {
             val = Self::F.overflowing_mul(val ^ (val >> (Self::W - 2))).0 + i + 1;
         }
 
-        MTCtx {
-            buf,
-            idx: 0,
-        }
+        MTCtx { buf, idx: 0 }
     }
 
     pub fn sample(&mut self) -> u32 {
