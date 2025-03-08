@@ -348,3 +348,108 @@ mod challenge_3_22 {
         assert_eq!(inferred_seed, Some(mock_init_tstamp));
     }
 }
+
+mod challenge_3_23 {
+    use rand::Rng as _;
+
+    use lib::rng::MTCtx;
+
+    /// Reverses operations of the type `output` = x ^ (x >> `rshift`), returning x.
+    ///
+    /// To explain the logic, we pretend we're applying that operation
+    /// to 10100101, with an rshift of 3:
+    /// output = 10100101
+    ///        ^ 00010100 <---- value above right-shifted by 3
+    ///       == 10110001
+    /// Since the first `rmask` bits of the output will always be XOR'd with 0,
+    /// and A ^ 0 = A, they are the same in the output as in the original value.
+    /// The next 3 bits to decode are the XOR of bits 3..6 of the output, with the
+    /// first 3 bits of the source, that we just decoded! Again, we just have to
+    /// XOR the appropriate bits of the output with the previously decoded bits.
+    /// We can iterate on this until we decode the entire source.
+    fn reverse_alpha(output: u32, rshift: u32) -> u32 {
+        let mut res = 0x00000000;
+        let mut mask = 0xffffffff << (32 - rshift); // rshift 1s followed by 0s
+        while mask != 0x00000000 {
+            let previously_decoded_bits = res & (mask << rshift);
+            res |= (output & mask) ^ (previously_decoded_bits >> rshift);
+            mask >>= rshift;
+        }
+        res
+    }
+
+    #[test]
+    fn reverse_alpha_works() {
+        let mut rng = rand::rng();
+        for _ in 0..1000 {
+            for rshift in 1..31 {
+                let x = rng.random();
+                let result = x ^ (x >> rshift);
+                assert_eq!(reverse_alpha(result, rshift), x);
+            }
+        }
+    }
+
+    /// Reverses operations of the type:
+    ///   `output` = x ^ ((x << `lshift`) & `and_mask`, returning x.
+    ///
+    /// The principle is the same as `reverse_alpha`, except the direction
+    /// in which we operate is reversed, and we have to & the previously_decoded_bits
+    /// with the `and_mask`.
+    fn reverse_beta(output: u32, lshift: u32, and_mask: u32) -> u32 {
+        let mut res = 0x00000000;
+        let mut mask = 0xffffffff >> (32 - lshift);
+        while mask != 0x00000000 {
+            let previously_decoded_bits = res & (mask >> lshift);
+            res |= (output & mask) ^ ((previously_decoded_bits << lshift) & and_mask);
+            mask <<= lshift;
+        }
+        res
+    }
+
+    #[test]
+    fn reverse_beta_works() {
+        let mut rng = rand::rng();
+        for _ in 0..1000 {
+            for lshift in 1..31 {
+                let x = rng.random();
+                let and_mask = rng.random();
+                let result = x ^ ((x << lshift) & and_mask);
+                assert_eq!(reverse_beta(result, lshift, and_mask), x);
+            }
+        }
+    }
+
+    fn untamper(output: u32) -> u32 {
+        // The MTCtx::sample is a long function but only the end
+        // matters:
+        //     self.buf[self.idx as usize] = x;
+        //     self.idx = idx_next;
+        //     let y1 = x ^ (x >> Self::U);
+        //     let y2 = y1 ^ (y1 << Self::S) & Self::B;
+        //     let y3 = y2 ^ (y2 << Self::T) & Self::C;
+        //     let output = y3 ^ (y3 >> Self::L);
+        //     output
+        let y3 = reverse_alpha(output, MTCtx::L);
+        let y2 = reverse_beta(y3, MTCtx::T, MTCtx::C);
+        let y1 = reverse_beta(y2, MTCtx::S, MTCtx::B);
+        reverse_alpha(y1, MTCtx::U)
+    }
+
+    #[test]
+    fn run() {
+        let seed = rand::rng().random();
+        let mut ctx = MTCtx::new(seed);
+        let mut samples = [0; 624];
+        for i in 0..624 {
+            samples[i] = ctx.sample();
+        }
+
+        let mut state = [0; 624];
+        for i in 0..624 {
+            state[i] = untamper(samples[i]);
+        }
+        let ctx_cloned = MTCtx::with_state(state, 0).unwrap();
+        assert_eq!(ctx, ctx_cloned);
+    }
+}
