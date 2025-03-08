@@ -24,7 +24,9 @@ impl MTCtx {
         let mut val = seed;
         for i in 0..buf.len() as u32 {
             buf[i as usize] = val;
-            val = Self::F.overflowing_mul(val ^ (val >> (Self::W - 2))).0 + i + 1;
+            val = Self::F
+                .wrapping_mul(val ^ (val >> (Self::W - 2)))
+                .wrapping_add(i + 1);
         }
 
         MTCtx { buf, idx: 0 }
@@ -63,6 +65,7 @@ impl MTCtx {
 mod tests {
     use super::*;
     use rand_mt::Mt;
+    use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
     #[test]
     fn compare_impl() {
@@ -73,5 +76,13 @@ mod tests {
                 assert_eq!(ctx.sample(), ctx_ref.next_u32());
             }
         }
+
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as u32;
+        (now - 10_000..now + 10_000)
+            .into_par_iter()
+            .for_each(|x| assert_eq!(MTCtx::new(x).sample(), Mt::new(x).next_u32()));
     }
 }
