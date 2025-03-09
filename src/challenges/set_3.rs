@@ -152,8 +152,6 @@ fn challenge_3_18() {
 }
 
 mod challenge_3_19 {
-    use std::sync::LazyLock;
-
     use base64::prelude::*;
     use const_random::const_random;
     use openssl::cipher::Cipher;
