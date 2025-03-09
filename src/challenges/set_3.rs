@@ -12,6 +12,7 @@ mod challenge_3_17 {
 
     use lib::pkcs::{pkcs7_pad, pkcs7_unpad};
     use lib::symmetric_crypto::{cbc_decrypt, cbc_encrypt};
+    use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
     const KEY: [u8; 16] = [
         const_random!(u8),
@@ -60,9 +61,9 @@ mod challenge_3_17 {
 
     #[test]
     fn run() {
-        for plaintext in PLAINTEXTS {
-            run_case(&BASE64_STANDARD.decode(plaintext).unwrap());
-        }
+        PLAINTEXTS
+            .par_iter()
+            .for_each(|x| run_case(&BASE64_STANDARD.decode(x).unwrap()));
     }
 
     fn run_case(plaintext: &[u8]) {
@@ -159,39 +160,38 @@ mod challenge_3_19 {
     use lib::freq_char::ENG_CHAR_FREQ_TBL;
     use lib::symmetric_crypto::run_ctr;
     use lib::xor::xor_bytes;
+    use ordered_float::NotNan;
+    use rayon::iter::{ParallelBridge, ParallelIterator};
 
     fn solve(ciphers: &[Box<[u8]>]) -> Vec<u8> {
         let max_len = ciphers.iter().map(|x| x.len()).max().unwrap_or(0);
         let mut inferred_keystream = vec![0; max_len];
         for idx in 0..max_len {
-            let mut selected_byte = 0;
-            let mut selected_byte_freq = f64::MIN;
-
-            for byte in u8::MIN..=u8::MAX {
-                let mut tot_freq = 0.0;
-                for cipher in ciphers.iter() {
-                    let Some(cipher_byte) = cipher.get(idx) else {
-                        continue;
-                    };
-                    let decoded = byte ^ cipher_byte;
-                    let factor = if decoded.is_ascii_lowercase() {
-                        1.0
-                    } else if decoded.is_ascii_uppercase() {
-                        0.5
-                    } else {
-                        0.1
-                    };
-                    tot_freq += ENG_CHAR_FREQ_TBL
-                        .get(&decoded.to_ascii_uppercase().into())
-                        .copied()
-                        .unwrap_or(0.0)
-                        * factor;
-                }
-                if tot_freq > selected_byte_freq {
-                    selected_byte_freq = tot_freq;
-                    selected_byte = byte;
-                }
-            }
+            let selected_byte = (u8::MIN..=u8::MAX)
+                .par_bridge()
+                .max_by_key(|byte| {
+                    let mut tot_freq = NotNan::new(0.0).unwrap();
+                    for cipher in ciphers.iter() {
+                        let Some(cipher_byte) = cipher.get(idx) else {
+                            continue;
+                        };
+                        let decoded = byte ^ cipher_byte;
+                        let factor = if decoded.is_ascii_lowercase() {
+                            NotNan::new(1.0).unwrap()
+                        } else if decoded.is_ascii_uppercase() {
+                            NotNan::new(0.5).unwrap()
+                        } else {
+                            NotNan::new(0.1).unwrap()
+                        };
+                        tot_freq += ENG_CHAR_FREQ_TBL
+                            .get(&decoded.to_ascii_uppercase().into())
+                            .map(|x| NotNan::new(*x).unwrap())
+                            .unwrap_or(NotNan::new(0.0).unwrap())
+                            * factor;
+                    }
+                    tot_freq
+                })
+                .unwrap();
             inferred_keystream[idx] = selected_byte;
         }
 
