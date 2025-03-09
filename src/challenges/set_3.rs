@@ -451,3 +451,90 @@ mod challenge_3_23 {
         assert_eq!(ctx, ctx_cloned);
     }
 }
+
+mod challenge_3_24 {
+    use lib::{rng::MTCtx, xor::xor_bytes};
+    use rand::{Rng as _, RngCore};
+    use rayon::iter::{IntoParallelIterator, ParallelIterator};
+
+    fn mt_cipher_keystream(len: usize, key: u16) -> Box<[u8]> {
+        let mut ctx = MTCtx::new(key as u32);
+        let mut res = Vec::with_capacity(len);
+        while res.len() < len {
+            res.extend_from_slice(&ctx.sample().to_le_bytes());
+        }
+        res.truncate(len);
+        res.into_boxed_slice()
+    }
+
+    fn run_mt_cipher(src: &[u8], key: u16) -> Box<[u8]> {
+        let keystream = mt_cipher_keystream(src.len(), key);
+        xor_bytes(src, &keystream).unwrap()
+    }
+
+    #[test]
+    fn mt_cipher_works() {
+        let mut rng = rand::rng();
+        for i in 1..100 {
+            let key = rng.random();
+            let mut plaintext = vec![0; i];
+            rng.fill_bytes(&mut plaintext);
+            let encrypted = run_mt_cipher(&plaintext, key);
+            assert_ne!(plaintext.as_slice(), &*encrypted);
+            let decrypted = run_mt_cipher(&encrypted, key);
+            assert_eq!(&*decrypted, plaintext.as_slice());
+        }
+    }
+
+    #[test]
+    fn run_1() {
+        let mut rng = rand::rng();
+        let key = rng.random();
+        let mut plaintext = vec![0; 50];
+        rng.fill_bytes(&mut plaintext);
+        plaintext.extend_from_slice(&[b'A'; 14]);
+        let encrypted = run_mt_cipher(&plaintext, key);
+
+        let inferred_key = (u16::MIN..=u16::MAX)
+            .into_par_iter()
+            .find_first(|x| run_mt_cipher(&encrypted, *x).ends_with(&[b'A'; 14]));
+
+        assert_eq!(inferred_key, Some(key));
+    }
+
+    #[test]
+    fn run_2() {
+        let mut rng = rand::rng();
+        let current_time = std::time::SystemTime::elapsed(&std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+
+        let idx_time_seed_token = rng.random_range(0..100);
+
+        // generate tokens
+        let mut tokens = [[0_u8; 128]; 100];
+        for (idx, token) in tokens.iter_mut().enumerate() {
+            let key = if idx == idx_time_seed_token {
+                current_time as u16
+            } else {
+                // use a range to avoid the very unlikely possibility
+                // of accidentally using the current time as a token
+                rng.random_range(0..current_time as u16)
+            };
+            // the token is simply the 128 first bytes output by the MT
+            // we can get them by encrypting 0, XORing by 0 is a no-op.
+            token.copy_from_slice(&*run_mt_cipher(&[0; 128], key));
+        }
+
+        // find the one seeded from the current time
+        let mut found = None;
+        for (idx, token) in tokens.iter().enumerate() {
+            if &*run_mt_cipher(&[0; 128], current_time as u16) == token {
+                found = Some(idx);
+                break;
+            }
+        }
+
+        assert_eq!(found, Some(idx_time_seed_token));
+    }
+}
