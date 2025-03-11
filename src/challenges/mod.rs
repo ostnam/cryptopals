@@ -6,6 +6,8 @@ pub mod set_1;
 pub mod set_2;
 #[cfg(test)]
 pub mod set_3;
+#[cfg(test)]
+pub mod set_4;
 
 pub fn main() {
     println!("Run the challenges with cargo test.");
