@@ -3,32 +3,18 @@ use std::num::NonZero;
 
 use base64::prelude::*;
 
-use bio::stats::combinatorics::combinations;
 use lib::pkcs::{pkcs7_pad, pkcs7_unpad};
 use lib::symmetric_crypto::{cbc_decrypt, BlockMode};
 
 fn ecb_cbc_oracle(ciphertext: &[u8], block_size: usize) -> BlockMode {
-    const P_VALUE: f64 = 0.01;
     let mut seen = BTreeSet::new();
-    let mut has_repeat = false;
     for chunk in ciphertext.chunks_exact(block_size) {
         let seen_before = !seen.insert(chunk);
         if seen_before {
-            has_repeat = true;
-            break;
+            return BlockMode::Ecb
         }
     }
-    let num_possible_chunks = (256.0_f64).powi(block_size as i32);
-    let p_chunks_different = (num_possible_chunks - 1.0) / num_possible_chunks;
-    // https://en.wikipedia.org/wiki/Birthday_problem#Simple_exponentiation
-    let probability_no_repeat =
-        p_chunks_different.powf(combinations((ciphertext.len() / block_size) as u64, 2));
-    let probability_repeat = 1.0 - probability_no_repeat;
-    if has_repeat && probability_repeat <= P_VALUE {
-        BlockMode::Ecb
-    } else {
-        BlockMode::Cbc
-    }
+    BlockMode::Cbc
 }
 
 #[test]

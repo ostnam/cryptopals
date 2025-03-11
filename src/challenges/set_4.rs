@@ -62,3 +62,6 @@ mod challenge_4_25 {
         assert_eq!(recovered_plaintext, *PLAINTEXT);
     }
 }
+
+mod challenge_4_26 {
+}

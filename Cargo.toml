@@ -13,7 +13,6 @@ path = "src/challenges/mod.rs"
 
 [dependencies]
 base64 = "0.22.1"
-bio = "2.0.3"
 const-random = "0.1.18"
 hex = "0.4.3"
 maplit = "1.0.2"
@@ -22,5 +21,3 @@ ordered-float = "5.0.0"
 rand = "0.9.0"
 rand_mt = "5.0.0"
 rayon = "1.10.0"
-serde = "1.0.217"
-serde_json = "1.0.137"
