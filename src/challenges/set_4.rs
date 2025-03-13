@@ -64,4 +64,107 @@ mod challenge_4_25 {
 }
 
 mod challenge_4_26 {
+    use std::num::NonZero;
+
+    use const_random::const_random;
+    use openssl::cipher::Cipher;
+    use rand::Rng as _;
+
+    use lib::pkcs::{pkcs7_pad, pkcs7_unpad};
+    use lib::symmetric_crypto::run_ctr;
+
+    const KEY: [u8; 16] = [
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+    ];
+
+    fn encrypt_user_data(data: &str) -> Option<(Box<[u8]>, u64)> {
+        if data.contains(";") || data.contains("=") {
+            return None;
+        }
+        let prefix = "comment1=cooking%20MCs;userdata=";
+        let suffix = ";comment2=%20like%20a%20pound%20of%20bacon";
+        let mut to_encrypt = String::with_capacity(prefix.len() + data.len() + suffix.len());
+        to_encrypt.push_str(&prefix);
+        to_encrypt.push_str(data);
+        to_encrypt.push_str(&suffix);
+        let to_encrypt = pkcs7_pad(to_encrypt.as_bytes(), NonZero::new(16_u8).unwrap());
+        let iv = rand::rng().random();
+        let encrypted = run_ctr(&to_encrypt, &KEY, &Cipher::aes_128_ecb(), iv).unwrap();
+        Some((encrypted, iv))
+    }
+
+    fn encrypted_user_is_admin(cipher_text: &[u8], iv: u64) -> bool {
+        let decrypted = run_ctr(cipher_text, &KEY, &Cipher::aes_128_ecb(), iv).unwrap();
+        let decrypted = pkcs7_unpad(&decrypted).unwrap().to_vec();
+
+        // we cheat a bit by comparing bytes instead of parsing the decrypted
+        // plaintext to a String first, see note 1.
+        let admin_bytes = b"admin=true";
+        println!("{}", String::from_utf8(decrypted.clone()).unwrap());
+        decrypted
+            .windows(admin_bytes.len())
+            .any(|x| x == admin_bytes)
+    }
+
+    #[test]
+    fn run() {
+        // This is a copy-paste of challenge_2_16, except we use CTR in the 2
+        // functions above, and the index of the bytes modified in the ciphertext
+        // is changed.
+        //
+        // base case:
+        let (encrypted, iv) = encrypt_user_data("blabla").unwrap();
+        assert!(!encrypted_user_is_admin(&encrypted, iv));
+
+        // direct injections are blocked
+        let data = ";admin=true;";
+        assert!(encrypt_user_data(&data).is_none());
+
+        // attack case
+        let (mut encrypted, iv) = encrypt_user_data("blabla").unwrap();
+
+        // ciphertext representation:
+        // 0               16              32              48              64            79
+        // |    block 1    |    block 2    |    block 3    |    block 4    |    block 5   |
+        // 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        // comment1=cooking%20MCs;userdata=blabla;comment2=%20like%20a%20pound%20of%20bacon
+        //
+        // We want to change it to:
+        // 0               16              32              48              64            79
+        // |    block 1    |    block 2    |    block 3    |    block 4    |    block 5   |
+        // 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        // comment1=cooking%20MCs;userdata=blabla;comment2=%20like%20a%20pound%2;admin=true
+        //                                                                      ^^^^^^^^^^^
+        //
+        // Since the ciphertext is keystream ^ plaintext, any bit flipped in the ciphertext
+        // will also be flipped in the plaintext after decryption.
+        let actual_prefix = b"und%20of%20bacon";
+        let target_prefix = b"und%2;admin=true";
+        let mut mask = [0; 16];
+        for (idx, (b1, b2)) in actual_prefix.iter().zip(target_prefix).enumerate() {
+            mask[idx] = b1 ^ b2;
+        }
+        assert!(!encrypted_user_is_admin(&encrypted, iv));
+        // Then we apply it to the ciphertext
+        for (idx, byte) in encrypted[64..80].iter_mut().enumerate() {
+            *byte ^= mask[idx];
+        }
+
+        assert!(encrypted_user_is_admin(&encrypted, iv));
+    }
 }
