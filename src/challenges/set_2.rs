@@ -11,7 +11,7 @@ fn ecb_cbc_oracle(ciphertext: &[u8], block_size: usize) -> BlockMode {
     for chunk in ciphertext.chunks_exact(block_size) {
         let seen_before = !seen.insert(chunk);
         if seen_before {
-            return BlockMode::Ecb
+            return BlockMode::Ecb;
         }
     }
     BlockMode::Cbc

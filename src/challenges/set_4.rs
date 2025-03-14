@@ -168,3 +168,83 @@ mod challenge_4_26 {
         assert!(encrypted_user_is_admin(&encrypted, iv));
     }
 }
+
+mod challenge_4_27 {
+    use std::num::NonZero;
+
+    use const_random::const_random;
+    use lib::{
+        pkcs::{pkcs7_pad, pkcs7_unpad},
+        symmetric_crypto::{cbc_decrypt, cbc_encrypt},
+        xor::xor_bytes,
+    };
+    use openssl::cipher::Cipher;
+    use rand::Rng as _;
+
+    const KEY: [u8; 16] = [
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+    ];
+
+    fn encrypt_user_data(data: &str) -> Option<Box<[u8]>> {
+        if data.contains(";") || data.contains("=") {
+            return None;
+        }
+        let prefix = "comment1=cooking%20MCs;userdata=";
+        let suffix = ";comment2=%20like%20a%20pound%20of%20bacon";
+        let mut to_encrypt = String::with_capacity(prefix.len() + data.len() + suffix.len());
+        to_encrypt.push_str(&prefix);
+        to_encrypt.push_str(data);
+        to_encrypt.push_str(&suffix);
+        let to_encrypt = pkcs7_pad(to_encrypt.as_bytes(), NonZero::new(16_u8).unwrap());
+        let mut iv = [0_u8; 16];
+        rand::rng().fill(&mut iv);
+        let encrypted = cbc_encrypt(&to_encrypt, &KEY, &Cipher::aes_128_ecb(), &KEY).unwrap();
+        Some(encrypted)
+    }
+
+    fn verify_ciphertext(cipher_text: &[u8]) -> Result<String, Vec<u8>> {
+        let decrypted = cbc_decrypt(cipher_text, &KEY, &Cipher::aes_128_ecb(), &KEY).unwrap();
+        let decrypted = pkcs7_unpad(&decrypted).unwrap().to_vec();
+        String::from_utf8(decrypted.clone()).map_err(|_| decrypted)
+    }
+
+    #[test]
+    fn run() {
+        // base case
+        let encrypted = encrypt_user_data("blabla").unwrap();
+        assert!(verify_ciphertext(&encrypted).is_ok());
+
+        let mut attack_buf = encrypted.clone();
+        attack_buf[16..32].clone_from_slice(&[0; 16]);
+        for i in 32..48 {
+            attack_buf[i] = attack_buf[i - 32];
+        }
+        // the attack cipher is C1 || 0 || C1
+        // the decryption will first ECB decrypt it to the blocks:
+        // B1 || B2 || B1, which are XOR'd with:
+        // IV || C1 || 00, producing the plaintexts
+        // P1 || xx || P1 ^ K
+        // and P1 ^ (P1 ^ K):
+        //   == (P1 ^ P1) ^ K   (XOR is associative)
+        //   == 0 ^ K
+        //   == K
+
+        let error = dbg!(verify_ciphertext(&attack_buf).unwrap_err());
+        assert_eq!(KEY, *xor_bytes(&error[0..16], &error[32..48]).unwrap(),)
+    }
+}
