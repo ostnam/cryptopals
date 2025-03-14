@@ -1,3 +1,6 @@
+use lib::signing::sign_sha1_prefix;
+use rand::Rng;
+
 mod challenge_4_25 {
     use std::sync::LazyLock;
 
@@ -247,4 +250,24 @@ mod challenge_4_27 {
         let error = dbg!(verify_ciphertext(&attack_buf).unwrap_err());
         assert_eq!(KEY, *xor_bytes(&error[0..16], &error[32..48]).unwrap(),)
     }
+}
+
+#[test]
+fn challenge_4_28() {
+    let mut rng = rand::rng();
+    let mut key = [0_u8; 16];
+    rng.fill(&mut key);
+    let mut msg = [0_u8; 512];
+    rng.fill(&mut msg);
+    let sig1 = sign_sha1_prefix(&key, &msg);
+    let sig2 = sign_sha1_prefix(&key, &msg);
+    assert_eq!(sig1, sig2);
+
+    rng.fill(&mut msg);
+    let sig3 = sign_sha1_prefix(&key, &msg);
+    assert_ne!(sig1, sig3);
+
+    rng.fill(&mut key);
+    let sig4 = sign_sha1_prefix(&key, &msg);
+    assert_ne!(sig3, sig4);
 }
