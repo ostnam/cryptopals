@@ -1,3 +1,4 @@
+#![feature(array_chunks)]
 #![feature(ascii_char)]
 #![feature(iter_map_windows)]
 

@@ -1,5 +1,8 @@
-use lib::signing::sign_sha1_prefix;
-use rand::Rng;
+use lib::md4::MD4;
+use rand::Rng as _;
+
+use lib::sha1_smol::{Blocks, Sha1, Sha1State};
+use lib::signing::{sha1_smol_padding, sign_sha1_prefix};
 
 mod challenge_4_25 {
     use std::sync::LazyLock;
@@ -118,7 +121,6 @@ mod challenge_4_26 {
         // we cheat a bit by comparing bytes instead of parsing the decrypted
         // plaintext to a String first, see note 1.
         let admin_bytes = b"admin=true";
-        println!("{}", String::from_utf8(decrypted.clone()).unwrap());
         decrypted
             .windows(admin_bytes.len())
             .any(|x| x == admin_bytes)
@@ -247,7 +249,7 @@ mod challenge_4_27 {
         //   == 0 ^ K
         //   == K
 
-        let error = dbg!(verify_ciphertext(&attack_buf).unwrap_err());
+        let error = verify_ciphertext(&attack_buf).unwrap_err();
         assert_eq!(KEY, *xor_bytes(&error[0..16], &error[32..48]).unwrap(),)
     }
 }
@@ -272,54 +274,83 @@ fn challenge_4_28() {
     assert_ne!(sig3, sig4);
 }
 
-mod challenge_4_29 {
-    use rand::Rng as _;
+#[test]
+fn challenge_4_29() {
+    let key = rand::rng().random::<u128>().to_be_bytes();
+    let msg = b"comment1=cooking%20MCs;userdata=foo;comment2=%20like%20a%20pound%20of%20bacon";
+    let not_admin = sign_sha1_prefix(&key, msg);
 
-    use lib::sha1_smol::{Blocks, Sha1, Sha1State};
-    use lib::signing::{sha1_smol_padding, sign_sha1_prefix};
+    // convert the hash into a state
+    let mut attack_sha = Sha1 {
+        blocks: Blocks {
+            len: 0,
+            block: [0; 64],
+        },
+        len: 128,
+        state: Sha1State {
+            state: [
+                u32::from_be_bytes([not_admin[0], not_admin[1], not_admin[2], not_admin[3]]),
+                u32::from_be_bytes([not_admin[4], not_admin[5], not_admin[6], not_admin[7]]),
+                u32::from_be_bytes([not_admin[8], not_admin[9], not_admin[10], not_admin[11]]),
+                u32::from_be_bytes([not_admin[12], not_admin[13], not_admin[14], not_admin[15]]),
+                u32::from_be_bytes([not_admin[16], not_admin[17], not_admin[18], not_admin[19]]),
+            ],
+        },
+    };
+    attack_sha.update(b";admin=true");
+    let admin_hash = attack_sha.digest().bytes();
+    // without knowing the key, we just have generated a valid signature
+    // we'll verify that it is the same as
+    // SHA1(key || og_msg || padding || ";admin=true" )
+    let mut equivalent = key.to_vec();
+    equivalent.extend_from_slice(msg);
+    let mut padded = sha1_smol_padding(&equivalent).to_vec();
+    padded.extend_from_slice(b";admin=true");
+    assert_eq!(admin_hash, sign_sha1_prefix(&padded, &[]),);
+}
 
-    #[test]
-    fn run() {
-        let key = rand::rng().random::<u128>().to_be_bytes();
-        let msg = b"comment1=cooking%20MCs;userdata=foo;comment2=%20like%20a%20pound%20of%20bacon";
-        let not_admin = sign_sha1_prefix(&key, msg);
+#[test]
+fn challenge_4_30() {
+    let key = &rand::rng().random::<u128>().to_be_bytes();
+    let msg = b"comment1=cooking%20MCs;userdata=foo;comment2=%20like%20a%20pound%20of%20bacon";
 
-        // convert the hash into a state
-        let mut attack_sha = Sha1 {
-            blocks: Blocks {
-                len: 0,
-                block: [0; 64],
-            },
-            len: 128,
-            state: Sha1State {
-                state: [
-                    u32::from_be_bytes([not_admin[0], not_admin[1], not_admin[2], not_admin[3]]),
-                    u32::from_be_bytes([not_admin[4], not_admin[5], not_admin[6], not_admin[7]]),
-                    u32::from_be_bytes([not_admin[8], not_admin[9], not_admin[10], not_admin[11]]),
-                    u32::from_be_bytes([
-                        not_admin[12],
-                        not_admin[13],
-                        not_admin[14],
-                        not_admin[15],
-                    ]),
-                    u32::from_be_bytes([
-                        not_admin[16],
-                        not_admin[17],
-                        not_admin[18],
-                        not_admin[19],
-                    ]),
-                ],
-            },
-        };
-        attack_sha.update(b";admin=true");
-        let admin_hash = attack_sha.digest().bytes();
-        // without knowing the key, we just have generated a valid signature
-        // we'll verify that it is the same as
-        // SHA1(key || og_msg || padding || ";admin=true" )
-        let mut equivalent = key.to_vec();
-        equivalent.extend_from_slice(msg);
-        let mut padded = sha1_smol_padding(&equivalent).to_vec();
-        padded.extend_from_slice(b";admin=true");
-        assert_eq!(admin_hash, sign_sha1_prefix(&padded, &[]),);
-    }
+    let mut to_hash = key.to_vec();
+    to_hash.extend_from_slice(msg);
+    let mut not_admin_hasher = MD4::default();
+    let not_admin_hash = not_admin_hasher.hash(&to_hash);
+
+    let mut ref_hasher = MD4::default();
+    let mut padded = ref_hasher.pad(&to_hash);
+
+    // convert the hash into a state
+    let mut attack_hasher = MD4 {
+        a: u32::from_le_bytes([
+            not_admin_hash[0],
+            not_admin_hash[1],
+            not_admin_hash[2],
+            not_admin_hash[3],
+        ]),
+        b: u32::from_le_bytes([
+            not_admin_hash[4],
+            not_admin_hash[5],
+            not_admin_hash[6],
+            not_admin_hash[7],
+        ]),
+        c: u32::from_le_bytes([
+            not_admin_hash[8],
+            not_admin_hash[9],
+            not_admin_hash[10],
+            not_admin_hash[11],
+        ]),
+        d: u32::from_le_bytes([
+            not_admin_hash[12],
+            not_admin_hash[13],
+            not_admin_hash[14],
+            not_admin_hash[15],
+        ]),
+        n_previously_hashed_bits: padded.len() * 8,
+    };
+    padded.extend_from_slice(b";admin=true");
+    ref_hasher.n_previously_hashed_bits = 0;
+    assert_eq!(attack_hasher.hash(b";admin=true"), ref_hasher.hash(&padded));
 }
