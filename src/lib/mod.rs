@@ -5,6 +5,7 @@ pub mod freq_char;
 pub mod hamming;
 pub mod pkcs;
 pub mod rng;
+pub mod sha1_smol;
 pub mod signing;
 pub mod symmetric_crypto;
 pub mod xor;
