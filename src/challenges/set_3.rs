@@ -381,7 +381,7 @@ mod challenge_3_23 {
         let mut rng = rand::rng();
         for _ in 0..1000 {
             for rshift in 1..31 {
-                let x = rng.random();
+                let x = rng.random::<u32>();
                 let result = x ^ (x >> rshift);
                 assert_eq!(reverse_alpha(result, rshift), x);
             }
@@ -410,7 +410,7 @@ mod challenge_3_23 {
         let mut rng = rand::rng();
         for _ in 0..1000 {
             for lshift in 1..31 {
-                let x = rng.random();
+                let x = rng.random::<u32>();
                 let and_mask = rng.random();
                 let result = x ^ ((x << lshift) & and_mask);
                 assert_eq!(reverse_beta(result, lshift, and_mask), x);

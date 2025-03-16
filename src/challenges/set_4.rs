@@ -354,3 +354,103 @@ fn challenge_4_30() {
     ref_hasher.n_previously_hashed_bits = 0;
     assert_eq!(attack_hasher.hash(b";admin=true"), ref_hasher.hash(&padded));
 }
+
+mod challenge_4_31_32 {
+    use std::time::Duration;
+
+    use axum::extract::Query;
+    use axum::http::StatusCode;
+    use axum::routing::get;
+    use axum::Router;
+    use axum_test::TestServer;
+    use const_random::const_random;
+    use serde::{Deserialize, Serialize};
+
+    use lib::signing::sign_sha1_prefix;
+    use spin_sleep::SubsecondNanoseconds;
+
+    const KEY: [u8; 16] = [
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+        const_random!(u8),
+    ];
+
+    #[derive(Serialize, Deserialize)]
+    struct RouteParams {
+        file: String,
+        signature: String,
+    }
+
+    fn insecure_eq<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+        if a.len() != b.len() {
+            return false;
+        }
+        let sleeper = spin_sleep::SpinSleeper::new(SubsecondNanoseconds::MAX)
+            .with_spin_strategy(spin_sleep::SpinStrategy::SpinLoopHint);
+        for (lhs, rhs) in a.iter().zip(b) {
+            if lhs != rhs {
+                return false;
+            }
+            sleeper.sleep(Duration::from_micros(500));
+        }
+        true
+    }
+
+    async fn route(Query(params): Query<RouteParams>) -> StatusCode {
+        let expected_signature = sign_sha1_prefix(&KEY, params.file.as_bytes());
+        let received_signature = hex::decode(params.signature).unwrap();
+        if insecure_eq(&expected_signature, &received_signature) {
+            StatusCode::OK
+        } else {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    }
+
+    #[tokio::test]
+    async fn run() {
+        let server = TestServer::new(Router::new().route("/test", get(route))).unwrap();
+        let mut buf = [0_u8; 20];
+        let r = sign_sha1_prefix(&KEY, b"foo");
+        for idx in 0..buf.len() {
+            let mut durations = [0; 256];
+            for possible_value in u8::MIN..=u8::MAX {
+                buf[idx] = possible_value;
+                let begin = std::time::Instant::now();
+                server
+                    .get("/test")
+                    .add_query_param("file", "foo")
+                    .add_query_param("signature", hex::encode(buf.clone()))
+                    .await;
+                let end = std::time::Instant::now();
+                durations[possible_value as usize] = end.duration_since(begin).as_micros();
+            }
+            buf[idx] = durations
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, v)| *v)
+                .map(|(k, _)| k)
+                .unwrap_or(0) as u8;
+            assert_eq!(buf[idx], r[idx]);
+        }
+        assert!(server
+            .get("/test")
+            .add_query_param("file", "foo")
+            .add_query_param("signature", hex::encode(buf))
+            .await
+            .status_code()
+            .is_success());
+    }
+}

@@ -12,6 +12,8 @@ name = "challenges"
 path = "src/challenges/mod.rs"
 
 [dependencies]
+axum = { version = "0.8.1", features = ["http1", "macros", "query", "tokio"] }
+axum-test = "17.2.0"
 base64 = "0.22.1"
 const-random = "0.1.18"
 hex = "0.4.3"
@@ -21,3 +23,6 @@ ordered-float = "5.0.0"
 rand = "0.9.0"
 rand_mt = "5.0.0"
 rayon = "1.10.0"
+serde = { version = "1.0.219", features = ["std", "derive"] }
+spin_sleep = "1.3.1"
+tokio = "1.44.1"
