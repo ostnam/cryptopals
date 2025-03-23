@@ -145,3 +145,45 @@ fn challenge_4_34() {
     assert_eq!(&*decoded_1, msg.as_slice());
     assert_eq!(&*decoded_mitm, msg.as_slice());
 }
+
+#[test]
+fn challenge_4_35() {
+    let prime: u64 = 37;
+
+    // g = 1 case
+    // session_key_a is ((1 ** secret_b) mod p) ** secret_a mod p
+    // == 1
+    let g: u64 = 1;
+    let secret_a = rand::rng().random_range(0..prime as u32);
+    let secret_b = rand::rng().random_range(0..prime as u32);
+    let pub_key_a = modular_pow(g, secret_a, prime);
+    let pub_key_b = modular_pow(g, secret_b, prime);
+    let session_key_a = modular_pow(pub_key_b, secret_a, prime);
+    let session_key_b = modular_pow(pub_key_a, secret_b, prime);
+    assert_eq!(session_key_a, 1);
+    assert_eq!(session_key_b, 1);
+
+    // g = prime case is the same as challenge 34
+    let g = prime;
+    let secret_a = rand::rng().random_range(1..prime as u32);
+    let secret_b = rand::rng().random_range(1..prime as u32);
+    let pub_key_a = modular_pow(g, secret_a, prime);
+    let pub_key_b = modular_pow(g, secret_b, prime);
+    let session_key_a = modular_pow(pub_key_b, secret_a, prime);
+    let session_key_b = modular_pow(pub_key_a, secret_b, prime);
+    assert_eq!(session_key_a, 0);
+    assert_eq!(session_key_b, 0);
+
+    // g = p - 1 case
+    // session_key_a is (((p - 1) ** secret_b) mod p) ** secret_a mod p
+    // == (-1) ** secret_a * secret_b mod p
+    let g = prime - 1;
+    let secret_a = rand::rng().random_range(0..prime as u32);
+    let secret_b = rand::rng().random_range(0..prime as u32);
+    let pub_key_a = modular_pow(g, secret_a, prime);
+    let pub_key_b = modular_pow(g, secret_b, prime);
+    let session_key_a = modular_pow(pub_key_b, secret_a, prime);
+    let session_key_b = modular_pow(pub_key_a, secret_b, prime);
+    assert_eq!(session_key_a, session_key_b);
+    assert!(session_key_a == 1 || session_key_a == g);
+}
