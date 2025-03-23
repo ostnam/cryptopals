@@ -3,6 +3,11 @@ use crypto_bigint::{
     rand_core::OsRng,
     BoxedUint, NonZero, RandomMod,
 };
+use lib::{
+    sha1_smol::Sha1,
+    symmetric_crypto::{cbc_decrypt, cbc_encrypt},
+};
+use openssl::cipher::Cipher;
 use rand::Rng;
 
 static NIST_PRIME_HEX: &str = "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552bb9ed529077096966d670c354e4abc9804f1746c08ca237327ffffffffffffffff";
@@ -69,4 +74,74 @@ fn challenge_4_33() {
         BoxedMontyParams::new(prime.clone().to_odd().unwrap()),
     );
     assert_eq!(session_key_small_a, small_key_a);
+}
+
+#[test]
+fn challenge_4_34() {
+    let prime: u64 = 37;
+    let g: u64 = 5;
+
+    // base case
+    let secret_a = rand::rng().random_range(0..prime as u32);
+    let pub_key_a = modular_pow(g, secret_a, prime);
+
+    let secret_b = rand::rng().random_range(0..prime as u32);
+    let pub_key_b = modular_pow(g, secret_b, prime);
+    let session_key_a = modular_pow(pub_key_b, secret_a, prime);
+    let session_key_b = modular_pow(pub_key_a, secret_b, prime);
+
+    let mut sha = Sha1::new();
+    sha.update(&session_key_a.to_be_bytes());
+    let key_a = &sha.digest().bytes()[0..16];
+
+    let mut sha = Sha1::new();
+    sha.update(&session_key_b.to_be_bytes());
+    let key_b = &sha.digest().bytes()[0..16];
+    let msg = b"YELLOW SUBMARINE";
+
+    let mut iv = [0; 16];
+    rand::rng().fill(&mut iv);
+    let cipher1 = cbc_encrypt(msg, key_a, Cipher::aes_128_ecb(), &iv).unwrap();
+
+    let decoded_1 = cbc_decrypt(&cipher1, &key_b, Cipher::aes_128_ecb(), &iv).unwrap();
+    assert_eq!(&*decoded_1, msg.as_slice());
+
+    // attack
+    let secret_a = rand::rng().random_range(1..prime as u32);
+    let _pub_key_a = modular_pow(g, secret_a, prime);
+
+    // MITM sent prime instead of  pub_key_a
+    let secret_b = rand::rng().random_range(1..prime as u32);
+    let _pub_key_b = modular_pow(g, secret_b, prime);
+    let session_key_b = modular_pow(prime, secret_b, prime);
+    let session_key_a = modular_pow(prime, secret_a, prime);
+    // session_key_a is: prime ** secret_a mod prime
+    //   == 0 if secret_a != 0, else 1
+    // same goes for session_key_b
+    // the attack doesn't work if only one of the two values is equal to 0
+    // this is unlikely with bignum parameters but not with our small values
+    // that's why I changed secret_a and secret_b to avoid generating 0 values
+    assert_eq!(session_key_a, 0);
+
+    let mut sha = Sha1::new();
+    sha.update(&0_u64.to_be_bytes());
+    let key_mitm = &sha.digest().bytes()[0..16];
+
+    let mut sha = Sha1::new();
+    sha.update(&session_key_a.to_be_bytes());
+    let key_a = &sha.digest().bytes()[0..16];
+
+    let mut sha = Sha1::new();
+    sha.update(&session_key_b.to_be_bytes());
+    let key_b = &sha.digest().bytes()[0..16];
+    let msg = b"YELLOW SUBMARINE";
+
+    let mut iv = [0; 16];
+    rand::rng().fill(&mut iv);
+    let cipher1 = cbc_encrypt(msg, key_a, Cipher::aes_128_ecb(), &iv).unwrap();
+
+    let decoded_1 = cbc_decrypt(&cipher1, &key_b, Cipher::aes_128_ecb(), &iv).unwrap();
+    let decoded_mitm = cbc_decrypt(&cipher1, &key_mitm, Cipher::aes_128_ecb(), &iv).unwrap();
+    assert_eq!(&*decoded_1, msg.as_slice());
+    assert_eq!(&*decoded_mitm, msg.as_slice());
 }
