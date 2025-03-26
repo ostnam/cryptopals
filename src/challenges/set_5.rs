@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use crypto_bigint::{
     modular::{BoxedMontyForm, BoxedMontyParams},
     rand_core::OsRng,
@@ -7,10 +9,16 @@ use lib::{
     sha1_smol::Sha1,
     symmetric_crypto::{cbc_decrypt, cbc_encrypt},
 };
-use openssl::cipher::Cipher;
+use openssl::{cipher::Cipher, sha::Sha256};
 use rand::Rng;
 
 static NIST_PRIME_HEX: &str = "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552bb9ed529077096966d670c354e4abc9804f1746c08ca237327ffffffffffffffff";
+const NIST_PRIME_PRECISION: usize = NIST_PRIME_HEX.len() * 4;
+static NIST_PRIME: LazyLock<NonZero<BoxedUint>> = LazyLock::new(|| {
+    let precision = NIST_PRIME_HEX.len() as u32 * 4;
+    let prime = BoxedUint::from_be_hex(NIST_PRIME_HEX, precision).unwrap();
+    NonZero::new(prime).unwrap()
+});
 
 fn modular_pow(base: u64, exp: u32, modulus: u64) -> u64 {
     if modulus == 1 {
@@ -23,8 +31,15 @@ fn modular_pow(base: u64, exp: u32, modulus: u64) -> u64 {
     c
 }
 
+fn nist_bmf_from_be_bytes(x: &[u8]) -> BoxedMontyForm {
+    BoxedMontyForm::new(
+        BoxedUint::from_be_slice(&x, NIST_PRIME_PRECISION as u32).unwrap(),
+        BoxedMontyParams::new(NIST_PRIME.to_odd().unwrap()),
+    )
+}
+
 #[test]
-fn challenge_4_33() {
+fn challenge_5_33() {
     // small case
     let prime: u64 = 37;
     let g: u64 = 5;
@@ -39,15 +54,13 @@ fn challenge_4_33() {
     assert_eq!(session_key_a, session_key_b);
 
     // same thing but with cryptosafe bigints
-    let precision = NIST_PRIME_HEX.len() as u32 * 4;
-    let prime = BoxedUint::from_be_hex(NIST_PRIME_HEX, precision).unwrap();
-    let prime = NonZero::new(prime).unwrap();
     let g = BoxedMontyForm::new(
-        BoxedUint::from_str_radix_with_precision_vartime("2", 10, precision).unwrap(),
-        BoxedMontyParams::new(prime.clone().to_odd().unwrap()),
+        BoxedUint::from_str_radix_with_precision_vartime("2", 10, NIST_PRIME_PRECISION as u32)
+            .unwrap(),
+        BoxedMontyParams::new(NIST_PRIME.to_odd().unwrap()),
     );
-    let secret_a = BoxedUint::random_mod(&mut OsRng, &prime);
-    let secret_b = BoxedUint::random_mod(&mut OsRng, &prime);
+    let secret_a = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let secret_b = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
     // the naive version that doesn't use modular_pow can overflow,
     // and lead to an incorrect result, so we have to use modular_pow.
     let pub_key_a = g.pow(&secret_a);
@@ -77,7 +90,7 @@ fn challenge_4_33() {
 }
 
 #[test]
-fn challenge_4_34() {
+fn challenge_5_34() {
     let prime: u64 = 37;
     let g: u64 = 5;
 
@@ -147,7 +160,7 @@ fn challenge_4_34() {
 }
 
 #[test]
-fn challenge_4_35() {
+fn challenge_5_35() {
     let prime: u64 = 37;
 
     // g = 1 case
@@ -186,4 +199,48 @@ fn challenge_4_35() {
     let session_key_b = modular_pow(pub_key_a, secret_b, prime);
     assert_eq!(session_key_a, session_key_b);
     assert!(session_key_a == 1 || session_key_a == g);
+}
+
+#[test]
+#[allow(non_snake_case)]
+fn challenge_5_36() {
+    let g = nist_bmf_from_be_bytes(&2_u64.to_be_bytes());
+    let k = nist_bmf_from_be_bytes(&3_u64.to_be_bytes());
+    let P = "hunter2";
+
+    // server side
+    let salt: u64 = rand::rng().random();
+    let mut x_hasher = Sha256::new();
+    x_hasher.update(&salt.to_be_bytes());
+    x_hasher.update(P.as_bytes());
+    let x = nist_bmf_from_be_bytes(&x_hasher.finish());
+    let v = g.pow(&x.retrieve());
+
+    // client side
+    let a = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let A = g.pow(&a);
+
+    // server side
+    let b = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let B = k.clone() * v.clone() + g.pow(&b);
+
+    // both sides
+    let mut u_hasher = Sha256::new();
+    u_hasher.update(&A.retrieve().to_be_bytes());
+    u_hasher.update(&B.retrieve().to_be_bytes());
+    let u = nist_bmf_from_be_bytes(&u_hasher.finish());
+
+    // client side
+    let client_S = (B - k * g.pow(&x.retrieve())).pow(&(a + u.retrieve() * x.retrieve()));
+    let mut K_hasher = Sha256::new();
+    K_hasher.update(&client_S.retrieve().to_be_bytes());
+    let client_K = K_hasher.finish();
+
+    // server side
+    let server_S = (A * (v.pow(&u.retrieve()))).pow(&b);
+    let mut K_hasher = Sha256::new();
+    K_hasher.update(&server_S.retrieve().to_be_bytes());
+    let server_K = K_hasher.finish();
+    assert_eq!(client_S, server_S);
+    assert_eq!(client_K, server_K);
 }
