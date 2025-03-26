@@ -244,3 +244,38 @@ fn challenge_5_36() {
     assert_eq!(client_S, server_S);
     assert_eq!(client_K, server_K);
 }
+
+#[test]
+#[allow(non_snake_case)]
+fn challenge_5_37() {
+    // same thing as challenge 36
+    let g = nist_bmf_from_be_bytes(&2_u64.to_be_bytes());
+    let k = nist_bmf_from_be_bytes(&3_u64.to_be_bytes());
+    let P = "hunter2";
+
+    // server side
+    let salt: u64 = rand::rng().random();
+    let mut x_hasher = Sha256::new();
+    x_hasher.update(&salt.to_be_bytes());
+    x_hasher.update(P.as_bytes());
+    let x = nist_bmf_from_be_bytes(&x_hasher.finish());
+    let v = g.pow(&x.retrieve());
+
+    // client side
+    let A = nist_bmf_from_be_bytes(&0_u64.to_be_bytes()); // set A to 0
+
+    // server side
+    let b = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let B = k.clone() * v.clone() + g.pow(&b);
+
+    // both sides
+    let mut u_hasher = Sha256::new();
+    u_hasher.update(&A.retrieve().to_be_bytes());
+    u_hasher.update(&B.retrieve().to_be_bytes());
+    let u = nist_bmf_from_be_bytes(&u_hasher.finish());
+
+    // server side
+    let server_S = (A.clone() * (v.pow(&u.retrieve()))).pow(&b);
+    assert_eq!(A, server_S); // since A == 0, server_S == 0
+                             // in the same manner, every other multiple of N will give a server_S equal to 0
+}
