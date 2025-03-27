@@ -3,14 +3,16 @@ use std::sync::LazyLock;
 use crypto_bigint::{
     modular::{BoxedMontyForm, BoxedMontyParams},
     rand_core::OsRng,
-    BoxedUint, NonZero, RandomMod,
+    BoxedUint, NonZero, RandomBits as _, RandomMod,
 };
+use itertools::Itertools;
 use lib::{
     sha1_smol::Sha1,
     symmetric_crypto::{cbc_decrypt, cbc_encrypt},
 };
 use openssl::{cipher::Cipher, sha::Sha256};
 use rand::Rng;
+use rayon::iter::{ParallelBridge, ParallelIterator};
 
 static NIST_PRIME_HEX: &str = "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552bb9ed529077096966d670c354e4abc9804f1746c08ca237327ffffffffffffffff";
 const NIST_PRIME_PRECISION: usize = NIST_PRIME_HEX.len() * 4;
@@ -278,4 +280,80 @@ fn challenge_5_37() {
     let server_S = (A.clone() * (v.pow(&u.retrieve()))).pow(&b);
     assert_eq!(A, server_S); // since A == 0, server_S == 0
                              // in the same manner, every other multiple of N will give a server_S equal to 0
+}
+
+#[test]
+#[allow(non_snake_case)]
+fn challenge_5_38() {
+    // base case
+    let g = nist_bmf_from_be_bytes(&2_u64.to_be_bytes());
+    let k = nist_bmf_from_be_bytes(&3_u64.to_be_bytes());
+    let P = "hunter2";
+
+    // server side
+    let salt: u64 = rand::rng().random();
+    let mut x_hasher = Sha256::new();
+    x_hasher.update(&salt.to_be_bytes());
+    x_hasher.update(P.as_bytes());
+    let x = nist_bmf_from_be_bytes(&x_hasher.finish());
+    let v = g.pow(&x.retrieve());
+
+    // client side
+    let a = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let A = g.pow(&a);
+
+    // server side
+    let b = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let B = g.pow(&b);
+    let u = BoxedUint::random_bits(&mut OsRng, 128);
+
+    // client side
+    let S_client = B.pow(&(a + u.clone() * x.retrieve()));
+    let mut K_hasher = Sha256::new();
+    K_hasher.update(&S_client.retrieve().to_be_bytes());
+    let K_client = K_hasher.finish();
+
+    // server side
+    let S_server = (A * v.pow(&u)).pow(&b);
+    assert_eq!(S_server, S_client);
+    let mut K_hasher = Sha256::new();
+    K_hasher.update(&S_server.retrieve().to_be_bytes());
+    let K_server = K_hasher.finish();
+
+    // the actual attack
+    // thanks to orelbenr for the explanations:
+    // https://github.com/Orelbenr/cryptopals-writeups/tree/main/Set5_Diffie-Hellman_and_friends#challenge-38---offline-dictionary-attack-on-simplified-srp
+    let salt = 0_u64;
+    let u = BoxedUint::from(1_u32);
+    let B = g.clone();
+
+    // client side
+    let mut x_hasher = Sha256::new();
+    x_hasher.update(&salt.to_be_bytes());
+    x_hasher.update(P.as_bytes());
+    let x = nist_bmf_from_be_bytes(&x_hasher.finish());
+    let a = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let A = g.pow(&a);
+    let S_client = B.pow(&(a + u.clone() * x.retrieve()));
+    let mut K_hasher = Sha256::new();
+    K_hasher.update(&S_client.retrieve().to_be_bytes());
+    let K_client = K_hasher.finish();
+
+    // code to run the attack
+    // (ignoring the HMAC step)
+    let validate = |possible_pwd| {
+        let mut hasher = Sha256::new();
+        hasher.update(&salt.to_be_bytes());
+        hasher.update(possible_pwd);
+        let x = nist_bmf_from_be_bytes(&hasher.finish());
+        let S_client = A.clone() * g.pow(&x.retrieve());
+
+        let mut K_hasher = Sha256::new();
+        K_hasher.update(&S_client.retrieve().to_be_bytes());
+        let K = K_hasher.finish();
+        K == K_client
+    };
+    assert!(validate(P.as_bytes()));
+
+    // obviously in practice we'd have to iterate over every possible string to find it
 }
