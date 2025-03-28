@@ -5,12 +5,12 @@ use crypto_bigint::{
     rand_core::OsRng,
     BoxedUint, NonZero, RandomBits as _, RandomMod,
 };
-use itertools::Itertools;
 use lib::{
+    rsa,
     sha1_smol::Sha1,
     symmetric_crypto::{cbc_decrypt, cbc_encrypt},
 };
-use openssl::{cipher::Cipher, sha::Sha256};
+use openssl::{bn::BigNum, cipher::Cipher, sha::Sha256};
 use rand::Rng;
 use rayon::iter::{ParallelBridge, ParallelIterator};
 
@@ -356,4 +356,14 @@ fn challenge_5_38() {
     assert!(validate(P.as_bytes()));
 
     // obviously in practice we'd have to iterate over every possible string to find it
+}
+
+#[test]
+fn challenge_5_39() {
+    let (public_key, secret_key) = rsa::gen_keys(2048);
+    let msg = b"a secret message";
+    assert_eq!(
+        &*rsa::decrypt(&secret_key, rsa::encrypt(&public_key, msg)),
+        msg,
+    );
 }
