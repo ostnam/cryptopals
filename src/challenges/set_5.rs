@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use crypto_bigint::{
     modular::{BoxedMontyForm, BoxedMontyParams},
     rand_core::OsRng,
-    BoxedUint, NonZero, RandomBits as _, RandomMod,
+    BoxedUint, NonZero, RandomBits as _, RandomMod, WideningMul,
 };
 use lib::{
     rsa,
@@ -366,4 +366,38 @@ fn challenge_5_39() {
         &*rsa::decrypt(&secret_key, rsa::encrypt(&public_key, msg)),
         msg,
     );
+}
+
+#[test]
+fn challenge_5_40() {
+    let (public_key1, _) = rsa::gen_keys(128);
+    let (public_key2, _) = rsa::gen_keys(128);
+    let (public_key3, _) = rsa::gen_keys(128);
+    let msg = b"a secret message";
+    let cipher1 = rsa::encrypt(&public_key1, msg);
+    let cipher2 = rsa::encrypt(&public_key2, msg);
+    let cipher3 = rsa::encrypt(&public_key3, msg);
+
+    let n1 = public_key1.e.params().modulus();
+    let n2 = public_key2.e.params().modulus();
+    let n3 = public_key3.e.params().modulus();
+    let n4 = n1
+        .as_ref()
+        .widening_mul(n2.as_ref())
+        .widening_mul(n3.as_ref());
+
+    let m_s_1 = n2.as_ref().widening_mul(n3.as_ref());
+    let m_s_2 = n1.as_ref().widening_mul(n3.as_ref());
+    let m_s_3 = n1.as_ref().widening_mul(n2.as_ref());
+
+    let y1 = m_s_1.inv_mod(&n1.widen(m_s_1.bits_precision())).unwrap();
+    let y2 = m_s_2.inv_mod(&n2.widen(m_s_2.bits_precision())).unwrap();
+    let y3 = m_s_3.inv_mod(&n3.widen(m_s_3.bits_precision())).unwrap();
+
+    let result = cipher1 * m_s_1 * y1 + cipher2 * m_s_2 * y2 + cipher3 * m_s_3 * y3;
+    let n4 = NonZero::new(n4.widen(result.bits_precision())).unwrap();
+    let result = result % n4;
+    let result = rsa::cubic_root(&result).unwrap();
+    let bits = result.bits();
+    assert_eq!(&*result.shorten(bits).to_be_bytes(), msg.as_slice(),);
 }

@@ -57,6 +57,7 @@ pub fn decrypt(key: &SecretKey, msg: BoxedUint) -> Box<[u8]> {
         .pow(exp)
         .retrieve();
 
+    // we shorten to remove the leading 0s at the beginning of the number
     msg.shorten(msg.bits()).to_be_bytes()
 }
 
@@ -96,16 +97,43 @@ fn gen_prime(precision: u32) -> BoxedUint {
     BoxedUint::from_be_hex(&bignum.to_hex_str().unwrap(), precision).unwrap()
 }
 
+pub fn cubic_root(n: &BoxedUint) -> Option<BoxedUint> {
+    let precision = n.bits_precision();
+    let one = BoxedUint::one_with_precision(precision);
+    let mut guess = n.shr_vartime(1).unwrap();
+    let mut min_diff = n.clone();
+    let mut step = guess.shr_vartime(1).unwrap();
+
+    loop {
+        let cube = guess.widening_mul(&guess).widening_mul(&guess);
+        let diff_over = cube > *n;
+        let diff = if diff_over { &cube - n } else { n - &cube };
+        if diff.is_zero().into() {
+            return Some(guess);
+        }
+        match diff.cmp(&min_diff) {
+            Ordering::Less => min_diff = diff,
+            Ordering::Equal => return None,
+            Ordering::Greater => (),
+        };
+        if diff_over {
+            guess -= &step;
+        } else {
+            guess += &step;
+        }
+        step = step.shr_vartime(1).unwrap().max(one.clone());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_basic_encrypt_decrypt() {
-        let (public_key, secret_key) = super::gen_keys(128);
-        let msg = 42_u128;
-        let ciphertext = encrypt(&public_key, &msg.to_be_bytes());
-        let decrypted = decrypt(&secret_key, ciphertext);
-        assert_eq!(&*decrypted, &msg.to_be_bytes());
+    fn test_cubic_root() {
+        assert_eq!(
+            cubic_root(&BoxedUint::from(1000_u32)).unwrap(),
+            BoxedUint::from(10_u32),
+        );
     }
 }
