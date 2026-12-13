@@ -55,8 +55,9 @@ impl MD4 {
         // pad src
         let src = self
             .pad(src)
+            .into_iter()
             .array_chunks()
-            .map(|x| u32::from_le_bytes(*x))
+            .map(|x| u32::from_le_bytes(x))
             .collect::<Vec<u32>>();
 
         for x in src.chunks(16) {

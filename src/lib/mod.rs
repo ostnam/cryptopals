@@ -1,4 +1,4 @@
-#![feature(array_chunks)]
+#![feature(iter_array_chunks)]
 #![feature(iter_map_windows)]
 
 pub mod base_64;

@@ -287,7 +287,6 @@ fn challenge_5_37() {
 fn challenge_5_38() {
     // base case
     let g = nist_bmf_from_be_bytes(&2_u64.to_be_bytes());
-    let k = nist_bmf_from_be_bytes(&3_u64.to_be_bytes());
     let P = "hunter2";
 
     // server side
@@ -311,14 +310,12 @@ fn challenge_5_38() {
     let S_client = B.pow(&(a + u.clone() * x.retrieve()));
     let mut K_hasher = Sha256::new();
     K_hasher.update(&S_client.retrieve().to_be_bytes());
-    let K_client = K_hasher.finish();
 
     // server side
     let S_server = (A * v.pow(&u)).pow(&b);
     assert_eq!(S_server, S_client);
     let mut K_hasher = Sha256::new();
     K_hasher.update(&S_server.retrieve().to_be_bytes());
-    let K_server = K_hasher.finish();
 
     // the actual attack
     // thanks to orelbenr for the explanations:
