@@ -2,7 +2,6 @@ use std::sync::LazyLock;
 
 use crypto_bigint::{
     modular::{BoxedMontyForm, BoxedMontyParams},
-    rand_core::OsRng,
     BoxedUint, NonZero, RandomBits as _, RandomMod, WideningMul,
 };
 use lib::{
@@ -11,7 +10,7 @@ use lib::{
     symmetric_crypto::{cbc_decrypt, cbc_encrypt},
 };
 use openssl::{cipher::Cipher, sha::Sha256};
-use rand::Rng;
+use rand::{rng, Rng, RngExt as _};
 
 static NIST_PRIME_HEX: &str = "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552bb9ed529077096966d670c354e4abc9804f1746c08ca237327ffffffffffffffff";
 const NIST_PRIME_PRECISION: usize = NIST_PRIME_HEX.len() * 4;
@@ -35,7 +34,7 @@ fn modular_pow(base: u64, exp: u32, modulus: u64) -> u64 {
 fn nist_bmf_from_be_bytes(x: &[u8]) -> BoxedMontyForm {
     BoxedMontyForm::new(
         BoxedUint::from_be_slice(&x, NIST_PRIME_PRECISION as u32).unwrap(),
-        BoxedMontyParams::new(NIST_PRIME.to_odd().unwrap()),
+        &BoxedMontyParams::new(NIST_PRIME.to_odd().unwrap()),
     )
 }
 
@@ -58,10 +57,10 @@ fn challenge_5_33() {
     let g = BoxedMontyForm::new(
         BoxedUint::from_str_radix_with_precision_vartime("2", 10, NIST_PRIME_PRECISION as u32)
             .unwrap(),
-        BoxedMontyParams::new(NIST_PRIME.to_odd().unwrap()),
+        &BoxedMontyParams::new(NIST_PRIME.to_odd().unwrap()),
     );
-    let secret_a = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
-    let secret_b = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let secret_a = BoxedUint::random_mod_vartime(&mut rng(), &NIST_PRIME);
+    let secret_b = BoxedUint::random_mod_vartime(&mut rng(), &NIST_PRIME);
     // the naive version that doesn't use modular_pow can overflow,
     // and lead to an incorrect result, so we have to use modular_pow.
     let pub_key_a = g.pow(&secret_a);
@@ -75,7 +74,7 @@ fn challenge_5_33() {
     let prime = NonZero::new(prime).unwrap();
     let g = BoxedMontyForm::new(
         BoxedUint::from_str_radix_with_precision_vartime("5", 10, 64).unwrap(),
-        BoxedMontyParams::new(prime.clone().to_odd().unwrap()),
+        &BoxedMontyParams::new(prime.clone().to_odd().unwrap()),
     );
     let secret_a = BoxedUint::from(secret_a_small);
     let secret_b = BoxedUint::from(secret_b_small);
@@ -85,7 +84,7 @@ fn challenge_5_33() {
     let session_key_small_a = pub_key_b.pow(&secret_a);
     let small_key_a = BoxedMontyForm::new(
         BoxedUint::from(session_key_a),
-        BoxedMontyParams::new(prime.clone().to_odd().unwrap()),
+        &BoxedMontyParams::new(prime.clone().to_odd().unwrap()),
     );
     assert_eq!(session_key_small_a, small_key_a);
 }
@@ -218,11 +217,11 @@ fn challenge_5_36() {
     let v = g.pow(&x.retrieve());
 
     // client side
-    let a = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let a = BoxedUint::random_mod_vartime(&mut rng(), &NIST_PRIME);
     let A = g.pow(&a);
 
     // server side
-    let b = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let b = BoxedUint::random_mod_vartime(&mut rng(), &NIST_PRIME);
     let B = k.clone() * v.clone() + g.pow(&b);
 
     // both sides
@@ -266,7 +265,7 @@ fn challenge_5_37() {
     let A = nist_bmf_from_be_bytes(&0_u64.to_be_bytes()); // set A to 0
 
     // server side
-    let b = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let b = BoxedUint::random_mod_vartime(&mut rng(), &NIST_PRIME);
     let B = k.clone() * v.clone() + g.pow(&b);
 
     // both sides
@@ -297,13 +296,13 @@ fn challenge_5_38() {
     let v = g.pow(&x.retrieve());
 
     // client side
-    let a = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let a = BoxedUint::random_mod_vartime(&mut rng(), &NIST_PRIME);
     let A = g.pow(&a);
 
     // server side
-    let b = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let b = BoxedUint::random_mod_vartime(&mut rng(), &NIST_PRIME);
     let B = g.pow(&b);
-    let u = BoxedUint::random_bits(&mut OsRng, 128);
+    let u = BoxedUint::random_bits(&mut rng(), 128);
 
     // client side
     let S_client = B.pow(&(a + u.clone() * x.retrieve()));
@@ -328,7 +327,7 @@ fn challenge_5_38() {
     x_hasher.update(&salt.to_be_bytes());
     x_hasher.update(P.as_bytes());
     let x = nist_bmf_from_be_bytes(&x_hasher.finish());
-    let a = BoxedUint::random_mod(&mut OsRng, &NIST_PRIME);
+    let a = BoxedUint::random_mod_vartime(&mut rng(), &NIST_PRIME);
     let A = g.pow(&a);
     let S_client = B.pow(&(a + u.clone() * x.retrieve()));
     let mut K_hasher = Sha256::new();

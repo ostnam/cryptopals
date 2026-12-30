@@ -12,6 +12,7 @@ mod challenge_3_17 {
 
     use lib::pkcs::{pkcs7_pad, pkcs7_unpad};
     use lib::symmetric_crypto::{cbc_decrypt, cbc_encrypt};
+    use rand::RngExt as _;
     use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
     const KEY: [u8; 16] = [
@@ -326,7 +327,7 @@ fn challenge_3_21() {
 
 mod challenge_3_22 {
     use lib::rng::MTCtx;
-    use rand::Rng as _;
+    use rand::{Rng as _, RngExt as _};
 
     #[test]
     fn run() {
@@ -348,7 +349,7 @@ mod challenge_3_22 {
 }
 
 mod challenge_3_23 {
-    use rand::Rng as _;
+    use rand::{Rng as _, RngExt as _};
 
     use lib::rng::MTCtx;
 
@@ -454,7 +455,7 @@ mod challenge_3_23 {
 
 mod challenge_3_24 {
     use lib::{rng::MTCtx, xor::xor_bytes};
-    use rand::{Rng as _, RngCore};
+    use rand::{Rng as _, RngExt as _};
     use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
     fn mt_cipher_keystream(len: usize, key: u16) -> Box<[u8]> {

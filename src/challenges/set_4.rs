@@ -1,5 +1,5 @@
 use lib::md4::MD4;
-use rand::Rng as _;
+use rand::{Rng as _, RngExt as _};
 
 use lib::sha1_smol::{Blocks, Sha1, Sha1State};
 use lib::signing::{sha1_smol_padding, sign_sha1_prefix};
@@ -74,7 +74,7 @@ mod challenge_4_26 {
 
     use const_random::const_random;
     use openssl::cipher::Cipher;
-    use rand::Rng as _;
+    use rand::{Rng as _, RngExt as _};
 
     use lib::pkcs::{pkcs7_pad, pkcs7_unpad};
     use lib::symmetric_crypto::run_ctr;
@@ -184,7 +184,7 @@ mod challenge_4_27 {
         xor::xor_bytes,
     };
     use openssl::cipher::Cipher;
-    use rand::Rng as _;
+    use rand::{Rng as _, RngExt as _};
 
     const KEY: [u8; 16] = [
         const_random!(u8),

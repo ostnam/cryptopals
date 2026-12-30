@@ -35,7 +35,7 @@ pub fn encrypt(key: &PublicKey, src: &[u8]) -> BoxedUint {
     let n_reduced = msg.rem_vartime(&modulus).widen(precision);
 
     // exponentiate
-    BoxedMontyForm::new(n_reduced, params.clone())
+    BoxedMontyForm::new(n_reduced, &params.clone())
         .pow(exp)
         .retrieve()
 }
@@ -53,12 +53,24 @@ pub fn decrypt(key: &SecretKey, msg: BoxedUint) -> Box<[u8]> {
     };
 
     let msg = msg.rem_vartime(&modulus).widen(n_params.bits_precision());
-    let msg = BoxedMontyForm::new(msg, n_params.clone())
+    let msg = BoxedMontyForm::new(msg, &n_params.clone())
         .pow(exp)
         .retrieve();
 
     // we shorten to remove the leading 0s at the beginning of the number
     msg.shorten(msg.bits()).to_be_bytes()
+}
+
+pub fn sign(key: &SecretKey, src: &[u8]) -> BoxedUint {
+    encrypt(&PublicKey { e: key.d.clone() }, src)
+}
+
+pub fn check_signature(key: &PublicKey, msg: &[u8], signature: &BoxedUint) -> bool {
+    *decrypt(&SecretKey { d: key.e.clone() }, signature.clone()) == *msg
+}
+
+pub fn decrypt_sig(key: &PublicKey, signature: &BoxedUint) -> Box<[u8]> {
+    decrypt(&SecretKey { d: key.e.clone() }, signature.clone())
 }
 
 pub fn gen_keys(precision: u32) -> (PublicKey, SecretKey) {
@@ -70,7 +82,7 @@ pub fn gen_keys(precision: u32) -> (PublicKey, SecretKey) {
 
         let n = p.widening_mul(&q);
         let e_t = (&p - BoxedUint::one_with_precision(precision))
-            * (&q - BoxedUint::one_with_precision(precision));
+            .widening_mul((&q - BoxedUint::one_with_precision(precision)));
         let e_t = e_t.shorten(precision);
         let e = BoxedUint::from(3_u32).widen(precision);
         let Some(d) = e.inv_mod(&e_t).into_option() else {
@@ -79,10 +91,10 @@ pub fn gen_keys(precision: u32) -> (PublicKey, SecretKey) {
         let params = BoxedMontyParams::new(Odd::new(n).unwrap());
         return (
             PublicKey {
-                e: BoxedMontyForm::new(e, params.clone()),
+                e: BoxedMontyForm::new(e, &params.clone()),
             },
             SecretKey {
-                d: BoxedMontyForm::new(d, params.clone()),
+                d: BoxedMontyForm::new(d, &params.clone()),
             },
         );
     }
@@ -135,5 +147,14 @@ mod tests {
             cubic_root(&BoxedUint::from(1000_u32)).unwrap(),
             BoxedUint::from(10_u32),
         );
+    }
+
+    #[test]
+    fn test_sign() {
+        let mut msg = [0_u8; 64];
+        let (pub_key, secret_key) = gen_keys(2048);
+        rand::fill(&mut msg);
+        let sig = sign(&secret_key, &msg);
+        assert!(check_signature(&pub_key, &msg, &sig));
     }
 }

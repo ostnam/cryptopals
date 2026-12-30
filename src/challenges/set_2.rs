@@ -46,7 +46,7 @@ fn challenge_2_10() {
 
 pub mod challenge_2_11 {
     use lib::symmetric_crypto::{cbc_encrypt, ecb_encrypt};
-    use rand::{Rng, SeedableRng as _};
+    use rand::{Rng, RngExt as _};
 
     use super::*;
 
@@ -80,7 +80,7 @@ pub mod challenge_2_11 {
 
     #[test]
     fn run() {
-        let mut rng = rand::rngs::StdRng::from_os_rng(); // initialize CSPRNG
+        let mut rng = rand::rng(); // initialize CSPRNG
         let plaintext = vec![20_u8; 46];
         for _ in 0..100 {
             let mut key = [0_u8; 16];
@@ -507,7 +507,7 @@ pub mod challenge_2_16 {
         symmetric_crypto::{cbc_decrypt, cbc_encrypt},
     };
     use openssl::cipher::Cipher;
-    use rand::Rng as _;
+    use rand::{Rng as _, RngExt as _};
 
     const KEY: [u8; 16] = [
         const_random!(u8),
