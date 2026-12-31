@@ -1,6 +1,9 @@
 use aes::Aes128;
 use cbc_mac::{CbcMac, KeyInit as _, Mac as _};
-use lib::{symmetric_crypto::cbc_encrypt, xor::xor_bytes};
+use lib::{
+    symmetric_crypto::{cbc_decrypt, cbc_encrypt},
+    xor::xor_bytes,
+};
 
 #[test]
 fn challenge_49_a() {
@@ -59,6 +62,55 @@ fn challenge_49_b() {
         &*new_signature,
         signer.finalize_reset().as_bytes().as_slice()
     );
+}
+
+#[test]
+fn challenge_50() {
+    let tgt_hash = hex::decode("296b8d7cb78a243dda4d0a61d33bbdd1").unwrap();
+    let key = b"YELLOW SUBMARINE";
+
+    // We're going to build a message with this format:
+    // first 2 blocks:
+    let first_2_blocks = b"alert(Ayo, the Wu is back!);  /*";
+    let final_block = b"              */";
+    // then 1 block of random stuff to match the targest hash
+    // then 1 final block ending the comment
+    let first_cbc = cbc_encrypt(
+        first_2_blocks,
+        key,
+        openssl::cipher::Cipher::aes_128_ecb(),
+        &[0_u8; 16],
+    )
+    .unwrap();
+    // since we know the key, we can decrypt the hash to find out what the
+    // last encrypted block (= last plaintext block ^ previous ciphertext block)
+    let hash_decrypt = cbc_decrypt(
+        &tgt_hash,
+        key,
+        openssl::cipher::Cipher::aes_128_ecb(),
+        &[0_u8; 16],
+    )
+    .unwrap();
+    // then, since we want the last plaintext block to be `final_block`:
+    //   final_block ^ ? = hash_decrypt => ? = final_block ^ hash_decrypt
+    let middle_block_encrypted = xor_bytes(final_block, &hash_decrypt).unwrap();
+
+    // and then, again, we can decrypt, then XOR with the previous cipher block
+    // to find the plaintext value to pass
+    let middle_block = cbc_decrypt(
+        &middle_block_encrypted,
+        key,
+        openssl::cipher::Cipher::aes_128_ecb(),
+        &[0_u8; 16],
+    )
+    .unwrap();
+    let middle_block = xor_bytes(&middle_block, &first_cbc[16..]).unwrap();
+
+    let mut signer = CbcMac::<Aes128>::new_from_slice(key).unwrap();
+    signer.update(first_2_blocks);
+    signer.update(&middle_block);
+    signer.update(final_block);
+    assert_eq!(tgt_hash, signer.finalize_reset().as_bytes().as_slice());
 }
 
 mod challenge_56 {
