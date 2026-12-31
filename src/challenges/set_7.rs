@@ -1,3 +1,66 @@
+use aes::Aes128;
+use cbc_mac::{CbcMac, KeyInit as _, Mac as _};
+use lib::{symmetric_crypto::cbc_encrypt, xor::xor_bytes};
+
+#[test]
+fn challenge_49_a() {
+    let key = rand::random::<[u8; 16]>();
+    let og_msg = b"from=12&to=34&amount=56999999999";
+    let og_nonce = rand::random::<[u8; 16]>();
+    let og_signature = cbc_encrypt(
+        og_msg,
+        &key,
+        openssl::cipher::Cipher::aes_128_ecb(),
+        &og_nonce,
+    )
+    .unwrap();
+
+    let fake_msg = b"from=34&to=12&amount=56999999999";
+    let fake_nonce = xor_bytes(
+        &xor_bytes(&og_msg[..16], &og_nonce).unwrap(),
+        &fake_msg[..16],
+    )
+    .unwrap();
+    assert_eq!(
+        og_signature,
+        cbc_encrypt(
+            fake_msg,
+            &key,
+            openssl::cipher::Cipher::aes_128_ecb(),
+            &fake_nonce,
+        )
+        .unwrap()
+    );
+}
+
+#[test]
+fn challenge_49_b() {
+    let key = rand::random::<[u8; 16]>();
+    let mut signer = CbcMac::<Aes128>::new_from_slice(&key).unwrap();
+    let og_msg = b"from=12345&tx_list=6789:1000.00;";
+    signer.update(og_msg);
+    let og_signature = signer.finalize_reset();
+
+    let appended_block = b";6781:1000000.00";
+    // its not explicitly said in the challenge but I'm pretty sure we must
+    // have access to a signing oracle.
+    // If we do, the length extension is just CBC chaining, ie:
+    // AES_ECB(appended_block XOR previous_signature)
+    let new_signature = cbc_encrypt(
+        appended_block,
+        &key,
+        openssl::cipher::Cipher::aes_128_ecb(),
+        &og_signature.as_bytes(),
+    )
+    .unwrap();
+    signer.update(og_msg);
+    signer.update(appended_block);
+    assert_eq!(
+        &*new_signature,
+        signer.finalize_reset().as_bytes().as_slice()
+    );
+}
+
 mod challenge_56 {
     use rand::RngExt;
     use rc4::{KeyInit as _, Rc4, StreamCipher as _};

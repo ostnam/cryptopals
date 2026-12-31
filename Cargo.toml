@@ -12,9 +12,11 @@ name = "challenges"
 path = "src/challenges/mod.rs"
 
 [dependencies]
+aes = "0.9.4"
 axum = { version = "0.8.1", features = ["http1", "macros", "query", "tokio"] }
 axum-test = "17.2.0"
 base64 = "0.22.1"
+cbc-mac = "0.2.0"
 const-random = "0.1.18"
 crypto-bigint = { version = "0.7.12", features = ["alloc"] }
 hex = "0.4.3"
