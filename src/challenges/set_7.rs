@@ -403,3 +403,170 @@ mod challenge_51 {
         )
     }
 }
+
+mod challenge_52 {
+    use std::collections::hash_map::Entry;
+
+    use aes::{
+        cipher::{self, Array, BlockCipherEncrypt, KeyInit},
+        Aes128, Aes256,
+    };
+    use rustc_hash::{FxHashMap, FxHashSet};
+
+    fn find_n_collisions(n: usize) -> Vec<(u128, u128)> {
+        let mut x = 0_u128;
+        let mut all = FxHashMap::<u16, u128>::default();
+        let mut collisions = Vec::new();
+        let mut h = None;
+        while collisions.len() < n {
+            let hash = hash1(&x.to_ne_bytes(), h);
+            if let Some(other) = all.insert(hash, x) {
+                collisions.push((other, x));
+                all.clear();
+                h = Some(hash);
+                x = 0;
+                continue;
+            }
+            x += 1;
+        }
+        collisions
+    }
+
+    fn hash1(text: &[u8], mut h: Option<u16>) -> u16 {
+        let mut h2 = [0_u8; 16];
+        match h {
+            None => {
+                h2[0] = 123;
+                h2[1] = 234;
+            }
+            Some(x) => {
+                h2[0] = x.to_ne_bytes()[0];
+                h2[1] = x.to_ne_bytes()[1];
+            }
+        }
+        let mut h: Array<_, _> = h2.try_into().unwrap();
+        for block in text.chunks(16) {
+            let cipher = Aes128::new_from_slice(&h).unwrap();
+            if block.len() == 16 {
+                cipher.encrypt_block_b2b(&block.try_into().unwrap(), &mut h);
+            } else {
+                let mut block2 = [0; 16];
+                block2[0..block.len()].copy_from_slice(block);
+                cipher.encrypt_block_b2b(&block2.try_into().unwrap(), &mut h);
+            }
+            for i in 2..16 {
+                h[i] = 0;
+            }
+        }
+        u16::from_ne_bytes([h[0], h[1]])
+    }
+
+    #[test]
+    fn run_1() {
+        let collisions = find_n_collisions(8);
+        let mut previous = vec![vec![].into_boxed_slice()];
+        for (lhs, rhs) in collisions {
+            previous = previous
+                .into_iter()
+                .flat_map(|x| {
+                    [
+                        x.iter()
+                            .chain(lhs.to_ne_bytes().iter())
+                            .copied()
+                            .collect::<Vec<u8>>()
+                            .into_boxed_slice(),
+                        x.iter()
+                            .chain(rhs.to_ne_bytes().iter())
+                            .copied()
+                            .collect::<Vec<u8>>()
+                            .into_boxed_slice(),
+                    ]
+                })
+                .collect();
+            for x in previous.iter().skip(1) {
+                assert_eq!(hash1(x, None), hash1(&previous[0], None));
+            }
+        }
+    }
+
+    fn hash2(text: &[u8], mut h: Option<u32>) -> u32 {
+        let mut h2 = [0_u8; 16];
+        match h {
+            None => {
+                h2[0] = 010;
+                h2[1] = 121;
+                h2[2] = 232;
+            }
+            Some(x) => {
+                h2[0] = x.to_ne_bytes()[0];
+                h2[1] = x.to_ne_bytes()[1];
+                h2[2] = x.to_ne_bytes()[2];
+            }
+        }
+        let mut h: Array<u8, _> = h2.try_into().unwrap();
+        for block in text.chunks(16) {
+            let cipher = Aes128::new(&h);
+            if block.len() == 16 {
+                cipher.encrypt_block_b2b(&block.try_into().unwrap(), &mut h);
+            } else {
+                let mut block2 = [0; 16];
+                block2[0..block.len()].copy_from_slice(block);
+                cipher.encrypt_block_b2b(&block2.try_into().unwrap(), &mut h);
+            }
+            for i in 3..16 {
+                h[i] = 0;
+            }
+        }
+        u32::from_ne_bytes([h[0], h[1], h[2], 0])
+    }
+
+    fn combined_hash(text: &[u8]) -> u64 {
+        let h1 = hash1(text, None);
+        let h2 = hash2(text, None);
+        u64::from_ne_bytes([
+            h1.to_ne_bytes()[0],
+            h1.to_ne_bytes()[1],
+            0,
+            0,
+            h2.to_ne_bytes()[0],
+            h2.to_ne_bytes()[1],
+            h2.to_ne_bytes()[2],
+            0,
+        ])
+    }
+
+    #[test]
+    fn run_2() {
+        for _ in 0..10 {
+            let collisions = find_n_collisions(12); // hash2 has 24 bits of safety
+            let mut hashes = FxHashMap::<u64, Box<[u8]>>::default();
+            let mut previous = vec![vec![].into_boxed_slice()];
+            for (lhs, rhs) in collisions {
+                previous = previous
+                    .into_iter()
+                    .flat_map(|x| {
+                        [
+                            x.iter()
+                                .chain(lhs.to_ne_bytes().iter())
+                                .copied()
+                                .collect::<Vec<u8>>()
+                                .into_boxed_slice(),
+                            x.iter()
+                                .chain(rhs.to_ne_bytes().iter())
+                                .copied()
+                                .collect::<Vec<u8>>()
+                                .into_boxed_slice(),
+                        ]
+                    })
+                    .collect();
+                for x in &previous {
+                    let h = combined_hash(x);
+                    if let Some(prev) = hashes.insert(h, x.clone()) {
+                        return;
+                    }
+                }
+            }
+        }
+        assert!(false);
+    }
+}

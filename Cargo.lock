@@ -368,6 +368,7 @@ dependencies = [
  "rand_mt",
  "rayon",
  "rc4",
+ "rustc-hash",
  "serde",
  "spin_sleep",
  "tokio",
@@ -1079,6 +1080,12 @@ dependencies = [
  "rand 0.9.5",
  "thiserror",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "ryu"
