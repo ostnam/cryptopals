@@ -187,3 +187,219 @@ mod challenge_56 {
             .unchecked_apply_keystream(buf)
     }
 }
+
+mod challenge_51 {
+    use std::{io::Write as _, num::NonZeroU8};
+
+    use chacha20::{cipher::StreamCipher, ChaCha8, KeyIvInit as _};
+    use flate2::{write::ZlibEncoder, Compression};
+    use lib::{pkcs::pkcs7_pad, symmetric_crypto::cbc_encrypt};
+    use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+
+    fn oracle_stream(plaintext: &str) -> usize {
+        let request = format!(
+            "
+            POST / HTTP/1.1
+            Host: hapless.com
+            Cookie: sessionid=TmV2ZXIgcmV2ZWFsIHRoZSBXdS1UYW5nIFNlY3JldCE=
+            Content-Length: {}
+            {plaintext}
+            ",
+            plaintext.len()
+        );
+        let mut zlib = ZlibEncoder::new(Vec::new(), Compression::default());
+        zlib.write_all(request.as_bytes()).unwrap();
+        let mut compressed_bytes = zlib.finish().unwrap();
+        let mut cipher =
+            ChaCha8::new_from_slices(&rand::random::<[u8; 32]>(), &rand::random::<[u8; 12]>())
+                .unwrap();
+        cipher.apply_keystream(&mut compressed_bytes);
+        compressed_bytes.len()
+    }
+
+    fn oracle_cbc(plaintext: &str) -> usize {
+        let request = format!(
+            "
+            POST / HTTP/1.1
+            Host: hapless.com
+            Cookie: sessionid=TmV2ZXIgcmV2ZWFsIHRoZSBXdS1UYW5nIFNlY3JldCE=
+            Content-Length: {}
+            {plaintext}
+            ",
+            plaintext.len()
+        );
+        let mut zlib = ZlibEncoder::new(Vec::new(), Compression::default());
+        zlib.write_all(request.as_bytes()).unwrap();
+        let mut compressed_bytes = zlib.finish().unwrap();
+        let mut padded = pkcs7_pad(&compressed_bytes, NonZeroU8::new(16).unwrap());
+        cbc_encrypt(
+            &padded,
+            &rand::random::<[u8; 16]>(),
+            openssl::cipher::Cipher::aes_128_ecb(),
+            &rand::random::<[u8; 16]>(),
+        )
+        .unwrap()
+        .len()
+    }
+
+    #[test]
+    fn run_stream() {
+        let mut bufs = vec![String::from("sessionid=")];
+        let mut res = None;
+        loop {
+            // we don't have to use any parallelism for performance actually
+            // before I added lines 231-239, the number of candidates would explode
+            // at around byte 25
+            // I tried to add some checks on incorrect B64, too many repeated chars, which didn't
+            // work
+            // the solution was adding line 231-239, after which the solution is almost instant
+            let new_candidates = bufs
+                .par_iter()
+                .map(|s| extend_stream(s))
+                .collect::<Vec<_>>();
+            let mut min_size = usize::MAX;
+            for (size, mut candidates) in new_candidates {
+                if size < min_size {
+                    bufs = candidates;
+                    min_size = size;
+                } else if size == min_size {
+                    bufs.append(&mut candidates)
+                }
+            }
+            if bufs.is_empty() {
+                break;
+            }
+            if let Some(b) = bufs.iter().find(|x| x.as_bytes().last() == Some(&b'\n')) {
+                res = Some(b.clone());
+                break;
+            }
+        }
+        assert_eq!(
+            res.unwrap(),
+            "sessionid=TmV2ZXIgcmV2ZWFsIHRoZSBXdS1UYW5nIFNlY3JldCE=\n",
+        );
+    }
+
+    #[test]
+    fn run_cbc() {
+        // With CBC, the difference is that the oracle returns the length after PKCS7 padding
+        // of the compressed message.
+        // One solution is just to add random bytes (here b'!'), until we reach a block boundary.
+        // At that point, if we replace the first random byte by the one to decrypt, we won't spill
+        // to a new block, while every other byte would:
+        // Finding the block boundary:
+        //     n bytes of the cookie header || m times !
+        // Replacing the first ! with the correct byte:
+        //     n+1 bytes of the cookie header || m-1 times !
+        // Every other byte:
+        //     n bytes of the cookie header || random byte || m-1 times !
+        let mut bufs = vec![String::from("sessionid=")];
+        let mut res = None;
+        let mut idx = 10; // byte after the =
+        loop {
+            for buf in &mut bufs {
+                let og_length = oracle_cbc(&buf);
+                loop {
+                    buf.push('!');
+                    if oracle_cbc(&buf) != og_length {
+                        buf.pop();
+                        break;
+                    }
+                }
+            }
+            let new_candidates = bufs
+                .par_iter()
+                .map(|s| extend_cbc(s, idx))
+                .collect::<Vec<_>>();
+            let mut min_size = usize::MAX;
+            for (size, mut candidates) in new_candidates {
+                if size < min_size {
+                    bufs = candidates;
+                    min_size = size;
+                } else if size == min_size {
+                    bufs.append(&mut candidates)
+                }
+            }
+            if bufs.is_empty() {
+                break;
+            }
+            if let Some(b) = bufs
+                .iter()
+                .find(|x| x.len() > 32 && x.as_bytes().last() == Some(&b'\n'))
+            {
+                res = Some(b.clone());
+                break;
+            }
+            idx += 1;
+        }
+        assert_eq!(
+            res.unwrap(),
+            "sessionid=TmV2ZXIgcmV2ZWFsIHRoZSBXdS1UYW5nIFNlY3JldCE=\n",
+        );
+    }
+
+    fn extend_stream(text: &str) -> (usize, Vec<String>) {
+        if text.as_bytes().last() == Some(&b'\n') {
+            return (usize::MAX, Vec::new());
+        }
+        let b64_alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\n";
+        let mut text = text.to_owned();
+        let mut min_length = usize::MAX;
+        let mut min_length_bytes = vec![];
+        for byte in b64_alphabet.iter() {
+            text.push((*byte).into());
+            let length = oracle_stream(&text);
+            text.pop();
+            if length < min_length {
+                min_length = length;
+                min_length_bytes.clear();
+                min_length_bytes.push(*byte);
+            } else if length == min_length {
+                min_length_bytes.push(*byte);
+            }
+        }
+        (
+            min_length,
+            min_length_bytes
+                .into_iter()
+                .map(|b| {
+                    let mut res = text.clone();
+                    res.push(b.into());
+                    res
+                })
+                .collect(),
+        )
+    }
+    fn extend_cbc(text: &str, idx: usize) -> (usize, Vec<String>) {
+        if text.as_bytes().last() == Some(&b'\n') {
+            return (usize::MAX, Vec::new());
+        }
+        let b64_alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\n";
+        let mut text = text.to_owned();
+        let mut min_length = usize::MAX;
+        let mut min_length_bytes = vec![];
+        for byte in b64_alphabet.iter() {
+            text.insert(idx, (*byte).into());
+            let length = oracle_stream(&text);
+            text.remove(idx);
+            if length < min_length {
+                min_length = length;
+                min_length_bytes.clear();
+                min_length_bytes.push(*byte);
+            } else if length == min_length {
+                min_length_bytes.push(*byte);
+            }
+        }
+        (
+            min_length,
+            min_length_bytes
+                .into_iter()
+                .map(|b| {
+                    let mut res = text[0..idx].to_owned();
+                    res.push(b.into());
+                    res
+                })
+                .collect(),
+        )
+    }
+}
